@@ -48,6 +48,12 @@ h2 {
     serif;
   letter-spacing: -1.2px;
 }
+h1 {
+  font-family: var(--font-title), Georgia, serif;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
 h1 button {
   letter-spacing: inherit;
   transition: color 0.25s;
