@@ -6,6 +6,10 @@ type Cue = 'rain' | 'open' | 'close' | 'photo' | 'save' | 'key' | 'unlock' | 'er
 export class JournalSound {
   private ctx?: AudioContext
   private bus?: GainNode
+  private analyser?: AnalyserNode
+  private meterFrame = 0
+  private meterUntil = 0
+  waveform: HTMLElement | null = null
   private noise?: AudioBuffer
   private enabled = false
   private lastTick = -Infinity
@@ -21,12 +25,53 @@ export class JournalSound {
 
   private connect() {
     const ctx = this.ctx ??= new AudioContext()
+    if (!this.analyser) {
+      this.analyser = ctx.createAnalyser()
+      this.analyser.fftSize = 1024
+      this.analyser.smoothingTimeConstant = 0.48
+      this.analyser.maxDecibels = -20
+      this.analyser.connect(ctx.destination)
+    }
     if (!this.bus) {
       this.bus = ctx.createGain()
       this.bus.gain.value = 0.32
-      this.bus.connect(ctx.destination)
+      this.bus.connect(this.analyser)
     }
     return ctx
+  }
+
+  // Read the output only while a sound is scheduled. Keep animation off React's render path.
+  private animate(until: number) {
+    this.meterUntil = Math.max(this.meterUntil, until)
+    if (this.meterFrame || !this.waveform || !this.analyser || !this.ctx ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const meter = this.analyser
+    const ctx = this.ctx
+    const bins = new Uint8Array(meter.frequencyBinCount)
+    const edges = [60, 245, 370, 540, 820, 3200].map(hz =>
+      Math.round(hz * meter.fftSize / ctx.sampleRate))
+    const draw = () => {
+      if (!this.waveform || ctx.currentTime >= this.meterUntil || ctx.state !== 'running') {
+        this.resetMeter()
+        return
+      }
+      meter.getByteFrequencyData(bins)
+      Array.from(this.waveform.children).forEach((bar, index) => {
+        let peak = 0
+        for (let i = edges[index]; i < edges[index + 1]; i++) peak = Math.max(peak, bins[i])
+        ;(bar as HTMLElement).style.setProperty('--peak', (peak / 255) ** 2 * 15 + 'px')
+      })
+      this.meterFrame = requestAnimationFrame(draw)
+    }
+    this.meterFrame = requestAnimationFrame(draw)
+  }
+
+  private resetMeter() {
+    cancelAnimationFrame(this.meterFrame)
+    this.meterFrame = this.meterUntil = 0
+    if (this.waveform) {
+      for (const bar of this.waveform.children) (bar as HTMLElement).style.removeProperty('--peak')
+    }
   }
 
   // Browsers may require a tap before the audio clock can run.
@@ -48,6 +93,7 @@ export class JournalSound {
   }
 
   stop() {
+    this.resetMeter()
     cancelAnimationFrame(this.frame)
     this.playing = false
     if (this.bus && this.ctx) {
@@ -62,6 +108,7 @@ export class JournalSound {
     this.stop()
     void this.ctx?.close().catch(() => {})
     this.ctx = undefined
+    this.analyser = undefined
     this.noise = undefined
   }
 
@@ -76,6 +123,7 @@ export class JournalSound {
     env.connect(this.bus!)
     source.start(at)
     source.stop(at + duration + 0.01)
+    this.animate(at + duration + 0.05)
   }
 
   private tone(hz: number, at: number, level: number, length: number, bend = 1) {

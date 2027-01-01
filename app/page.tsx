@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react'
-import { X, Volume2, VolumeX, AudioLines, Square } from 'lucide-react'
+import { X, Volume2, VolumeX, Play, Square } from 'lucide-react'
 import { JournalSound } from './sound'
 import {
   nhost,
@@ -123,6 +123,21 @@ export default function Home() {
   const [audible, setAudible] = useState(false)
   const [playing, setPlaying] = useState('')
   const [supported, setSupported] = useState(false)
+  const [soundOpen, setSoundOpen] = useState(false)
+  const soundControls = useRef<HTMLElement>(null)
+  const wave = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    sound.waveform = wave.current
+    return () => { sound.waveform = null }
+  }, [supported, sound])
+  useEffect(() => {
+    if (!soundOpen) return
+    const dismiss = (e: PointerEvent) => {
+      if (!soundControls.current?.contains(e.target as Node)) setSoundOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [soundOpen])
   const lastRating = useRef(0)
   function stopYear() {
     sound.stop()
@@ -623,9 +638,45 @@ export default function Home() {
         <span>{!panel && error ? error : caption}</span>
       </footer>
       {supported && (
-        <aside className="sound" aria-label="Sound">
+        <aside
+          ref={soundControls}
+          className="sound"
+          aria-label="Sound"
+          data-open={soundOpen}
+          data-enabled={audible}
+          data-playing={!!playing}
+          onPointerEnter={e => {
+            if (e.pointerType === 'mouse') setSoundOpen(true)
+          }}
+          onPointerLeave={e => {
+            if (e.pointerType === 'mouse' && !e.currentTarget.matches(':has(:focus-visible)'))
+              setSoundOpen(false)
+          }}
+          onBlur={e => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setSoundOpen(false)
+          }}
+          onKeyDown={e => {
+            if (e.key === 'Escape' && soundOpen) {
+              e.stopPropagation()
+              if (playing) stopYear()
+              wave.current?.focus()
+              setSoundOpen(false)
+            }
+          }}
+        >
+          <button
+            className="wave"
+            ref={wave}
+            aria-label={audible ? 'Sound controls, sound on' : 'Sound controls, muted'}
+            aria-expanded={soundOpen}
+            onClick={() => setSoundOpen(!soundOpen)}
+          >
+            <i /><i /><i /><i /><i />
+          </button>
           {!panel && total > 0 && (
             <button
+              className="listen"
+              inert={!soundOpen}
               aria-label={playing ? 'Stop playback' : 'Listen to your year'}
               title={playing ? 'Stop playback' : 'Listen to your year'}
               onClick={() => {
@@ -635,10 +686,12 @@ export default function Home() {
                 sound.play(recorded.map(date => ({ date, rating: days[date].rating })), setPlaying)
               }}
             >
-              {playing ? <Square size={14} fill="currentColor" /> : <AudioLines />}
+              {playing ? <Square fill="currentColor" /> : <Play />}
             </button>
           )}
           <button
+            className="volume"
+            inert={!soundOpen}
             aria-label={audible ? 'Mute sound' : 'Enable sound'}
             title={audible ? 'Mute sound' : 'Enable sound'}
             onClick={() => {

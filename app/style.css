@@ -130,31 +130,76 @@ footer span {
   display: block;
 }
 .sound {
-  position: fixed;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  right: max(14px, env(safe-area-inset-right));
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  margin-top: 3px;
   color: #73736e;
-  animation: veil 0.5s ease-out 1s backwards;
+  animation: veil 0.45s ease-out 1.53s backwards;
+}
+.expanded .sound {
+  order: 1;
 }
 .sound button {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  transition: color 0.2s, transform 0.2s;
+  grid-row: 1;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s, opacity 0.2s, transform 0.25s;
 }
-.sound button:hover,
-.sound button:focus-visible {
-  color: #18552e;
+.sound .wave {
+  grid-column: 2;
+  gap: 3px;
 }
-.sound button:active {
-  transform: scale(0.9);
+.wave i {
+  width: 2px;
+  border-radius: 2px;
+  height: calc(var(--rest, 4px) + var(--peak, 0px));
+  background: currentColor;
+  transition: height 95ms ease-out;
 }
-.sound svg[fill="currentColor"] {
-  width: 12px;
-  height: 12px;
+.wave i:nth-child(even) {
+  --rest: 6px;
+}
+.wave i:nth-child(3) {
+  --rest: 8px;
+}
+.sound[data-enabled='true'] .wave i {
+  --rest: 6px;
+}
+.sound[data-enabled='true'] .wave i:nth-child(even) {
+  --rest: 10px;
+}
+.sound[data-enabled='true'] .wave i:nth-child(3) {
+  --rest: 14px;
+}
+.sound .listen {
+  grid-column: 1;
+  --inward: 10px;
+}
+.sound .volume {
+  grid-column: 3;
+  --inward: -10px;
+}
+.sound button[inert] {
+  opacity: 0;
+  transform: translateX(var(--inward));
+  pointer-events: none;
+}
+.sound button:is(:hover, :focus-visible) {
+  color: #222;
+}
+.sound[data-playing='true'] .wave,
+.sound[data-playing='true'] .listen {
   color: #31834b;
+}
+.sound .listen svg {
+  width: 14px;
+  height: 14px;
+}
+.sound[data-playing='true'] .listen svg {
+  width: 11px;
+  height: 11px;
 }
 .away .sound {
   visibility: hidden;
@@ -172,14 +217,6 @@ footer span {
   background: #49a86244;
   animation: echo 0.55s ease-out forwards;
   pointer-events: none;
-}
-@media (max-width: 740px), (max-height: 520px) {
-  .sound {
-    position: absolute;
-    top: max(2px, env(safe-area-inset-top));
-    bottom: auto;
-    right: 4px;
-  }
 }
 
 @keyframes rise {
@@ -622,7 +659,7 @@ dialog[open].closing {
 }
 @media (max-width: 740px) and (orientation: portrait) {
   main {
-    width: min(92vw, calc((100svh - 155px) * 0.665), 465px);
+    width: var(--year-width);
     gap: clamp(22px, 4svh, 38px);
     padding: 32px 0;
   }
@@ -684,7 +721,7 @@ dialog[open].closing {
     grid-template-columns: repeat(37, 1fr);
     grid-template-rows: auto;
     grid-auto-flow: row;
-    width: min(100%, calc((100svh - 140px) * 3.35));
+    width: min(100%, calc((100svh - 174px) * 3.35));
   }
   .dot:first-child {
     grid-row: auto;
@@ -797,10 +834,12 @@ dialog.inline[open].closing {
 @media (max-width: 740px) and (orientation: portrait) {
   main {
     --spacing: clamp(22px, 4svh, 38px);
-    --rows: calc(min(92vw, calc((100svh - 155px) * 0.665), 465px) * 23 / 16);
+    --year-width: min(92vw, calc((100svh - 141px - 2 * var(--spacing)) * 16 / 23), 465px);
+    --rows: calc(var(--year-width) * 23 / 16);
+    padding-bottom: 12px;
     padding-top: max(
       16px,
-      calc(50svh - var(--rows) / 2 - 31px - var(--spacing))
+      calc(50svh - var(--rows) / 2 - 55px - var(--spacing))
     );
   }
   main.expanded:has(> dialog[open] :is(figure:not([hidden]), .upload img)) {
@@ -831,7 +870,7 @@ dialog.inline[open].closing {
 @media (orientation: landscape) and (max-height: 520px) {
   main {
     --spacing: 18px;
-    padding-top: 22px;
+    padding-block: 12px;
   }
   main.expanded:has(> dialog[open] :is(figure:not([hidden]), .upload img)) {
     padding-top: 12px;
