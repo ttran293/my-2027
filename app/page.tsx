@@ -471,10 +471,10 @@ export default function Home() {
         setDigits(0)
         const messages: Record<string, string> = {
           origin: 'This domain is not configured for sign-in.',
-          pin: 'Incorrect passcode',
-          pin_config: 'Set a valid production PIN.',
+          otp: 'Try a fresh authenticator code.',
+          totp_config: 'Check JOURNAL_TOTP_SECRET on this deployment.',
           journal_config: 'Journal credentials are missing.',
-          limiter_config: 'Couldn’t check PIN attempts with Nhost.',
+          limiter_config: 'Couldn’t check sign-in attempts with Nhost.',
           nhost: 'Nhost sign-in failed. Check the journal credentials.',
           limit: 'Too many attempts. Try again later.',
           invalid_request: 'Enter six digits.',
@@ -750,15 +750,14 @@ export default function Home() {
               </div>
               <input
                 autoFocus
-                aria-label="Passcode"
+                aria-label="Six-digit authenticator code"
                 type="password"
                 inputMode="numeric"
-                maxLength={6}
-                autoComplete="off"
+                autoComplete="one-time-code"
                 readOnly={busy}
                 onChange={(e) => {
                   const field = e.currentTarget
-                  field.value = field.value.replace(/[^0-9]/g, '')
+                  field.value = field.value.replace(/[^0-9]/g, '').slice(0, 6)
                   setDigits(field.value.length)
                   if (field.value.length === 6) {
                     void unlock(field.value)

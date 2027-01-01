@@ -5,10 +5,19 @@
 Use Node 24. Install with `npm ci`, then run `npm test` and `npm run build`.
 The tests use mock responses for authentication and the shared limiter. No credentials are required for the tests.
 
-- Development uses `npm run dev -- --hostname 127.0.0.1 --port 3027` and the PIN in `.env`.
-- A local production build uses `npm run start -- --hostname 127.0.0.1 --port 3028` and the PIN in `.env.production.local`.
+- Development uses `npm run dev -- --hostname 127.0.0.1 --port 3027`.
+- A local production build uses `npm run start -- --hostname 127.0.0.1 --port 3028`.
 - Both use the existing Nhost journal. Saving and deleting entries changes real data. Visitors can read the dates, scores, notes and photos of recorded days in 2027. The server resolves each photo from its entry.
-- Local login uses an in-memory limit. A server restart resets this counter.
+- Local and hosted sign-ins share Nhost attempt limits and replay protection.
+
+## Pair an authenticator
+
+1. Run `node authenticator.mjs` locally. It creates a random 160-bit key in `.env.local` on first use and reuses it on later runs.
+2. Scan `.env.authenticator.png` with an authenticator app. The entry is My 2027 / Journal. Use a fresh six-digit code each time you sign in. Codes change every 30 seconds. A clock difference of one interval is allowed.
+3. Save the key in a password manager for recovery and delete the QR image once paired. Anyone with the image or key can generate codes. Neither file belongs in Git or a deployment.
+4. To recover on a new phone, restore the saved key as JOURNAL_TOTP_SECRET in `.env.local`, run the script again and scan the regenerated image. If a phone or key is compromised, move the old key out of the file, run the script to create a new one, pair again and update Vercel. Revoke existing sessions and retire old deployments separately. Changing the key only affects new sign-ins.
+
+The server checks TOTP before signing in to Nhost. Public entries still use the existing server account. Enabling Nhost account MFA separately would break that flow.
 
 ## Vercel deployment
 
@@ -18,16 +27,16 @@ Use the Next.js preset with the project root as the build directory. Use Product
 | --- | --- |
 | NHOST_SUBDOMAIN, NHOST_REGION | Existing project identifiers, exposed in the client build |
 | JOURNAL_EMAIL, JOURNAL_PASSWORD | Existing dedicated account from the local .env |
-| JOURNAL_PASSCODE | Fresh random six-digit PIN, kept as text |
+| JOURNAL_TOTP_SECRET | Copy only the 32-character value from .env.local. Remove the obsolete JOURNAL_PASSCODE variable. |
 | JOURNAL_ORIGIN | Optional extra HTTPS origin for a custom domain |
-| NHOST_ADMIN_SECRET | Server-only Hasura secret for the shared PIN limit |
+| NHOST_ADMIN_SECRET | Server-only Hasura secret for the shared sign-in limit and replay check |
 
-The existing project already has the PIN counter. For a fresh project run `node --env-file=.env setup-limiter.mjs` once from the project root. This installs and tests the counter without changing entries. Keep the admin secret strictly server-side. Never prefix it with NEXT_PUBLIC_ or upload .env files.
+The existing project has the updated counter. For a fresh project or an upgrade from fixed PINs, run `node --env-file=.env setup-limiter.mjs` once from the project root. This installs and tests the counter without changing entries. Keep the admin secret strictly server-side. Never prefix it with NEXT_PUBLIC_ or upload .env files.
 Do not rerun provisioning against the existing project. Preserve the existing account so the public view continues to reference its ID.
 
 On Vercel the login handler matches the request origin and host against VERCEL_URL, VERCEL_BRANCH_URL, VERCEL_PROJECT_PRODUCTION_URL or JOURNAL_ORIGIN. Enable automatic system environment variables or set JOURNAL_ORIGIN explicitly. The shared limiter uses one budget for the single owner and counts all well-formed attempts, including successful sign-ins. Limits are five in a rolling minute and twenty in a rolling hour. Anonymous users could exhaust this budget. If the Nhost counter is missing or unavailable, login fails closed. Redeploy after changing any project variables.
 
-Before relying on the hosted version, test logged-out access, PIN entry, session refresh, sign-out and a photo round-trip with a disposable entry. Check that guests can see the note and photo but cannot edit the entry.
+Before relying on the hosted version, test logged-out access, authenticator sign-in, session refresh, sign-out and a photo round-trip with a disposable entry. Check that guests can see the note and photo but cannot edit the entry.
 
 ## Interaction
 

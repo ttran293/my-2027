@@ -15,4 +15,4 @@ const response = await fetch(`https://${sub}.hasura.${region}.nhost.run/v2/query
 const data = await response.json()
 if (!response.ok || data.result_type !== 'CommandOk')
   throw Error(data.internal?.error?.message ?? data.error ?? response.status)
-console.log('Nhost PIN limits installed. Minute, hour and expiration checks passed.')
+console.log('Nhost sign-in limits installed. Replay, minute, hour and expiration checks passed.')

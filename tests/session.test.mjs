@@ -2,19 +2,22 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { POST } from '../app/api/session/route.ts'
 
+// RFC 6238 SHA-1 test vector, truncated to six digits.
+Date.now = () => 1234567890000
 const origin = 'https://calendar.example'
 Object.assign(process.env, {
   NODE_ENV: 'production',
   VERCEL: '1',
   JOURNAL_ORIGIN: origin,
-  JOURNAL_PASSCODE: '512634',
+  JOURNAL_TOTP_SECRET: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+  JOURNAL_PASSCODE: '000000',
   JOURNAL_EMAIL: 'test@example.invalid',
   JOURNAL_PASSWORD: 'fixture',
   NHOST_SUBDOMAIN: 'fixture',
   NHOST_REGION: 'fixture',
   NHOST_ADMIN_SECRET: 'fixture',
 })
-function attempt(pin = '512634', source = origin) {
+function attempt(pin = '005924', source = origin) {
   return POST(
     new Request(origin + '/api/session', {
       method: 'POST',
@@ -27,7 +30,8 @@ function attempt(pin = '512634', source = origin) {
     }),
   )
 }
-let allowed = '1'
+let verdict = 'ok'
+let step = 41152263
 globalThis.fetch = async (url, options) => {
   if (url === 'https://fixture.hasura.fixture.nhost.run/v2/query') {
     assert.equal(options.headers['x-hasura-admin-secret'], 'fixture')
@@ -35,10 +39,10 @@ globalThis.fetch = async (url, options) => {
       type: 'run_sql',
       args: {
         source: 'default',
-        sql: "SELECT CASE WHEN journal_private.allow_pin_attempt() THEN '1' ELSE '0' END AS allowed",
+        sql: `SELECT journal_private.claim_totp(${step}) AS verdict`,
       },
     })
-    return Response.json({ result: [['allowed'], [allowed]] })
+    return Response.json({ result: [['verdict'], [verdict]] })
   }
   assert.equal(options.headers['x-hasura-admin-secret'], undefined)
   assert.equal(
@@ -47,24 +51,42 @@ globalThis.fetch = async (url, options) => {
   )
   return Response.json({ session: { accessToken: 'mock' } })
 }
-test('production rejects foreign origins, malformed PINs and development defaults', async () => {
-  assert.equal((await attempt('512634', 'https://other.example')).status, 403)
+test('production rejects foreign origins and malformed input', async () => {
+  assert.equal((await attempt('005924', 'https://other.example')).status, 403)
   assert.equal((await attempt('1')).status, 400)
-  process.env.JOURNAL_PASSCODE = '999999'
-  assert.equal((await attempt('999999')).status, 503)
-  process.env.JOURNAL_PASSCODE = '512634'
 })
-test('invalid PIN, successful login, shared limit and malformed response', async () => {
-  assert.equal((await attempt('512633')).status, 401)
+test('missing or malformed secret fails closed even with a legacy PIN', async (t) => {
+  const original = process.env.JOURNAL_TOTP_SECRET
+  t.after(() => { process.env.JOURNAL_TOTP_SECRET = original })
+  for (const secret of ['', '000000', '1'.repeat(32)]) {
+    process.env.JOURNAL_TOTP_SECRET = secret
+    const response = await attempt('000000')
+    assert.equal(response.status, 503)
+    assert.equal((await response.json()).error, 'totp_config')
+  }
+})
+test('one step of clock skew is tolerated in either direction', async () => {
+  step = 41152262
+  assert.equal((await attempt('980357')).status, 200)
+  step = 41152264
+  assert.equal((await attempt('590587')).status, 200)
+  step = -1
+  for (const token of ['000000', '186057', '240500'])
+    assert.equal((await attempt(token)).status, 401)
+  step = 41152263
+})
+test('valid code, replay, shared limit and malformed response', async () => {
   const response = await attempt()
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.deepEqual(await response.json(), { accessToken: 'mock' })
-  allowed = '0'
+  verdict = 'invalid'
+  assert.equal((await attempt()).status, 401)
+  verdict = 'limit'
   assert.equal((await attempt()).status, 429)
-  allowed = 'unexpected'
+  verdict = 'unexpected'
   assert.equal((await attempt()).status, 503)
-  allowed = '1'
+  verdict = 'ok'
 })
 test('no login if shared limiter is missing or offline', async (t) => {
   const original = globalThis.fetch
@@ -87,13 +109,13 @@ test('Vercel deployment origins work without a fixed origin or content length', 
   const post = (host, pin) => POST(new Request('https://' + host + '/api/session', {
     method: 'POST', headers: { host, origin: 'https://' + host }, body: pin,
   }))
-  const blocked = await post('other.vercel.app', '512634')
+  const blocked = await post('other.vercel.app', '005924')
   assert.equal(blocked.status, 403)
   assert.equal((await blocked.json()).error, 'origin')
-  assert.equal((await post(site, '5126347')).status, 400)
+  assert.equal((await post(site, '0059247')).status, 400)
   delete process.env.NHOST_ADMIN_SECRET
-  const missing = await post(site, '512634')
+  const missing = await post(site, '005924')
   assert.equal((await missing.json()).error, 'limiter_config')
   process.env.NHOST_ADMIN_SECRET = 'fixture'
-  assert.equal((await post(site,'512634')).status, 200)
+  assert.equal((await post(site,'005924')).status, 200)
 })
