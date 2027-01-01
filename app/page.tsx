@@ -153,20 +153,30 @@ function MemoryContent({ date, sound, direction }: {
     failed?: boolean
   } | null>(null)
   const url = '/api/memory?date=' + date
+  const [attempt, retry] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
-    fetch(url, { signal: controller.signal, cache: 'no-store' })
-      .then(async (res) => {
+    const { signal } = controller
+    let timer: number
+    async function load(canRetry: boolean) {
+      try {
+        const res = await fetch(url, { signal, cache: 'no-store' })
+        if (res.status === 404) canRetry = false
         if (!res.ok) throw Error()
         const value = await res.json()
-        if (!controller.signal.aborted) setContent({ ...value, date })
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setContent({ date, comment: '', hasPhoto: false, failed: true })
-      })
-    return () => controller.abort()
-  }, [date, url])
+        if (!signal.aborted) setContent({ ...value, date })
+      } catch {
+        if (signal.aborted) return
+        if (canRetry) timer = window.setTimeout(() => void load(false), 500)
+        else setContent({ date, comment: '', hasPhoto: false, failed: true })
+      }
+    }
+    void load(true)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [date, url, attempt])
   const pending = content?.date !== date
   return (
     <>
@@ -176,7 +186,12 @@ function MemoryContent({ date, sound, direction }: {
         <div key={content.date} aria-hidden={pending}
           className={pending ? 'leaving' : direction > 0 ? 'next' : direction < 0 ? 'previous' : 'initial'}>
           {content.comment?.trim() && <p className="description">{content.comment.trim()}</p>}
-          {content.failed && <p role="status" className="blank">memory unavailable</p>}
+          {content.failed && !pending && (
+            <button className="memoryAction" onClick={() => {
+              setContent(null)
+              retry(n => n + 1)
+            }}>couldn’t load this day · retry</button>
+          )}
         </div>
       )}
     </>

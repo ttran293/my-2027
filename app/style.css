@@ -649,6 +649,8 @@ dialog[open].closing {
 .close {
   width: 44px;
   height: 44px;
+  border-radius: 50%;
+  appearance: none;
   right: 9px;
   top: 13px;
   display: grid;
@@ -725,11 +727,15 @@ dialog[open].closing {
   }
 }
 @media (hover: none) {
-  .dot:hover:not(:focus-visible)::after {
+  .dot:hover:not(:focus-visible, [aria-current], [data-playing])::after {
     opacity: 0;
   }
   .rate button:not([aria-pressed='true']):hover::after {
     opacity: 0;
+  }
+  .close:focus-visible {
+    outline: none;
+    color: #18552e;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -815,6 +821,7 @@ dialog.inline.memory[open] {
 }
 .inline .description {
   margin: 12px 0 0;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 740px) and (orientation: portrait) {
   main {
@@ -827,22 +834,52 @@ dialog.inline.memory[open] {
       calc(50svh - var(--rows) / 2 - 53px - var(--spacing) / 2)
     );
   }
+  main.expanded,
   main.expanded:has(> dialog[open] .day-photo[data-expanded]) {
-    padding-top: 24px;
+    padding-block: 16px max(12px, env(safe-area-inset-bottom));
   }
-  main.expanded:has(> dialog[open] .day-photo[data-expanded])
-    .grid {
-    max-width: min(100%, 30svh);
+  main.expanded .grid {
+    max-width: min(100%, 25svh);
+    touch-action: pan-y pinch-zoom;
+  }
+  main.expanded .dot span {
+    width: 54%;
+  }
+  main.expanded footer {
+    margin-top: 20px;
+  }
+  footer {
+    transition: margin-top 0.42s cubic-bezier(0.2, 0.75, 0.25, 1);
+  }
+  .memory .day-photo img {
+    max-height: clamp(115px, 64svh - 230px, 350px);
+  }
+  .inline article {
+    padding-bottom: 0;
+  }
+  .inline.edit textarea {
+    height: clamp(64px, 11svh, 100px);
+  }
+  .inline.edit .upload {
+    margin-block: 6px;
   }
   .grid {
     transition:
-      max-width 0.4s ease,
+      max-width 0.42s cubic-bezier(0.2, 0.75, 0.25, 1),
       opacity 0.32s ease,
       transform 0.44s ease;
     max-width: 100%;
   }
   .inline article {
     padding-inline: 6px;
+  }
+}
+@media (max-width: 740px), (pointer: coarse) {
+  html, body, dialog, textarea {
+    scrollbar-width: none;
+  }
+  ::-webkit-scrollbar {
+    display: none;
   }
 }
 @media (orientation: landscape) and (max-height: 520px) {
