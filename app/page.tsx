@@ -599,44 +599,6 @@ export default function Home() {
           <em>my</em> 2027
         </button>
       </h1>
-      <section
-        ref={grid}
-        aria-label="2027"
-        className="grid"
-        onPointerDown={(e) => {
-          if (!e.isPrimary) return
-          drag.current = { x: e.clientX, y: e.clientY, moved: false }
-          if (e.pointerType !== 'mouse')
-            preview(
-              (e.target as HTMLElement).closest('button')?.dataset.date || null,
-            )
-        }}
-        onPointerMove={scrub}
-        onPointerCancel={() => {
-          drag.current = null
-          preview(null)
-        }}
-        onPointerUp={() => {
-          if (!drag.current?.moved) drag.current = null
-        }}
-        onPointerLeave={(e) => {
-          if (e.pointerType === 'mouse') {
-            drag.current = null
-            preview(null)
-          }
-        }}
-      >
-        {cells}
-      </section>
-      <footer
-        aria-hidden={inline}
-        onAnimationEnd={(e) => {
-          if (e.target === e.currentTarget && grid.current)
-            grid.current.parentElement!.dataset.started = 'done'
-        }}
-      >
-        <span>{!panel && error ? error : caption}</span>
-      </footer>
       {supported && (
         <aside
           ref={soundControls}
@@ -705,6 +667,44 @@ export default function Home() {
           </button>
         </aside>
       )}
+      <section
+        ref={grid}
+        aria-label="2027"
+        className="grid"
+        onPointerDown={(e) => {
+          if (!e.isPrimary) return
+          drag.current = { x: e.clientX, y: e.clientY, moved: false }
+          if (e.pointerType !== 'mouse')
+            preview(
+              (e.target as HTMLElement).closest('button')?.dataset.date || null,
+            )
+        }}
+        onPointerMove={scrub}
+        onPointerCancel={() => {
+          drag.current = null
+          preview(null)
+        }}
+        onPointerUp={() => {
+          if (!drag.current?.moved) drag.current = null
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') {
+            drag.current = null
+            preview(null)
+          }
+        }}
+      >
+        {cells}
+      </section>
+      <footer
+        aria-hidden={inline}
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget && grid.current)
+            grid.current.parentElement!.dataset.started = 'done'
+        }}
+      >
+        <span>{!panel && error ? error : caption}</span>
+      </footer>
       <dialog
         ref={modal}
         aria-label={

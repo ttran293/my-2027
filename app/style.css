@@ -132,12 +132,12 @@ footer span {
 .sound {
   display: grid;
   grid-template-columns: repeat(3, 44px);
-  margin-top: 3px;
+  margin-block: calc((var(--title-gap) - 44px) / 2);
   color: #73736e;
-  animation: veil 0.45s ease-out 1.53s backwards;
+  animation: veil 0.45s ease-out 0.45s backwards;
 }
-.expanded .sound {
-  order: 1;
+.sound + .grid {
+  margin-top: 0;
 }
 .sound button {
   grid-row: 1;
@@ -752,17 +752,18 @@ dialog[open].closing {
 /* Let the year and the detail share the same scrolling page. */
 main {
   --spacing: clamp(32px, 6vh, 68px);
+  --title-gap: max(44px, var(--spacing));
   --rows: min(11.887vw, 129.44px);
   justify-content: flex-start;
   gap: 0;
   padding-top: max(
     24px,
-    calc(47.5svh - var(--rows) / 2 - 27px - var(--spacing))
+    calc(47.5svh - var(--rows) / 2 - 27px - var(--title-gap))
   );
   transition: padding-top 0.42s cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 .grid {
-  margin-top: var(--spacing);
+  margin-top: var(--title-gap);
 }
 footer {
   margin-top: var(--spacing);
@@ -834,12 +835,12 @@ dialog.inline[open].closing {
 @media (max-width: 740px) and (orientation: portrait) {
   main {
     --spacing: clamp(22px, 4svh, 38px);
-    --year-width: min(92vw, calc((100svh - 141px - 2 * var(--spacing)) * 16 / 23), 465px);
+    --year-width: min(92vw, calc((100svh - 138px - var(--spacing)) * 16 / 23), 465px);
     --rows: calc(var(--year-width) * 23 / 16);
     padding-bottom: 12px;
     padding-top: max(
       16px,
-      calc(50svh - var(--rows) / 2 - 55px - var(--spacing))
+      calc(50svh - var(--rows) / 2 - 53px - var(--spacing) / 2)
     );
   }
   main.expanded:has(> dialog[open] :is(figure:not([hidden]), .upload img)) {
