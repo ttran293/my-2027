@@ -474,7 +474,7 @@ export default function Home() {
           pin: 'Incorrect passcode',
           pin_config: 'Set a valid production PIN.',
           journal_config: 'Journal credentials are missing.',
-          limiter_config: 'Check the Upstash rate limiter settings.',
+          limiter_config: 'Couldn’t check PIN attempts with Nhost.',
           nhost: 'Nhost sign-in failed. Check the journal credentials.',
           limit: 'Too many attempts. Try again later.',
           invalid_request: 'Enter six digits.',

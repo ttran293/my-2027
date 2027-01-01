@@ -12,8 +12,7 @@ Object.assign(process.env, {
   JOURNAL_PASSWORD: 'fixture',
   NHOST_SUBDOMAIN: 'fixture',
   NHOST_REGION: 'fixture',
-  UPSTASH_REDIS_REST_URL: 'https://redis.example',
-  UPSTASH_REDIS_REST_TOKEN: 'fixture',
+  NHOST_ADMIN_SECRET: 'fixture',
 })
 function attempt(pin = '512634', source = origin) {
   return POST(
@@ -28,19 +27,20 @@ function attempt(pin = '512634', source = origin) {
     }),
   )
 }
-let count = 0,
-  hourly = 0
+let allowed = '1'
 globalThis.fetch = async (url, options) => {
-  if (url === 'https://redis.example/multi-exec') {
-    const commands = JSON.parse(options.body)
-    assert.deepEqual(
-      commands.map((c) => c[0]),
-      ['INCR', 'EXPIRE', 'INCR', 'EXPIRE'],
-    )
-    return Response.json(
-      [++count, 1, ++hourly, 1].map((result) => ({ result })),
-    )
+  if (url === 'https://fixture.hasura.fixture.nhost.run/v2/query') {
+    assert.equal(options.headers['x-hasura-admin-secret'], 'fixture')
+    assert.deepEqual(JSON.parse(options.body), {
+      type: 'run_sql',
+      args: {
+        source: 'default',
+        sql: "SELECT CASE WHEN journal_private.allow_pin_attempt() THEN '1' ELSE '0' END AS allowed",
+      },
+    })
+    return Response.json({ result: [['allowed'], [allowed]] })
   }
+  assert.equal(options.headers['x-hasura-admin-secret'], undefined)
   assert.equal(
     url,
     'https://fixture.auth.fixture.nhost.run/v1/signin/email-password',
@@ -54,24 +54,29 @@ test('production rejects foreign origins, malformed PINs and development default
   assert.equal((await attempt('999999')).status, 503)
   process.env.JOURNAL_PASSCODE = '512634'
 })
-test('invalid PIN, successful login, minute and hourly limits', async () => {
+test('invalid PIN, successful login, shared limit and malformed response', async () => {
   assert.equal((await attempt('512633')).status, 401)
   const response = await attempt()
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.deepEqual(await response.json(), { accessToken: 'mock' })
-  count = 5
+  allowed = '0'
   assert.equal((await attempt()).status, 429)
-  count = 0
-  hourly = 20
-  assert.equal((await attempt()).status, 429)
+  allowed = 'unexpected'
+  assert.equal((await attempt()).status, 503)
+  allowed = '1'
 })
-test('no login if shared limiter is missing or offline', async () => {
+test('no login if shared limiter is missing or offline', async (t) => {
+  const original = globalThis.fetch
+  t.after(() => {
+    globalThis.fetch = original
+    process.env.NHOST_ADMIN_SECRET = 'fixture'
+  })
   globalThis.fetch = async () => {
     throw Error('offline')
   }
   assert.equal((await attempt()).status, 503)
-  delete process.env.UPSTASH_REDIS_REST_TOKEN
+  delete process.env.NHOST_ADMIN_SECRET
   assert.equal((await attempt()).status, 503)
 })
 
@@ -86,12 +91,9 @@ test('Vercel deployment origins work without a fixed origin or content length', 
   assert.equal(blocked.status, 403)
   assert.equal((await blocked.json()).error, 'origin')
   assert.equal((await post(site, '5126347')).status, 400)
-  delete process.env.UPSTASH_REDIS_REST_TOKEN
+  delete process.env.NHOST_ADMIN_SECRET
   const missing = await post(site, '512634')
   assert.equal((await missing.json()).error, 'limiter_config')
-  process.env.UPSTASH_REDIS_REST_TOKEN = 'test'
-  globalThis.fetch = async url => url.includes('/multi-exec')
-    ? Response.json(Array.from({length:4},()=>({result:1})))
-    : Response.json({session:{accessToken:'mock'}})
+  process.env.NHOST_ADMIN_SECRET = 'fixture'
   assert.equal((await post(site,'512634')).status, 200)
 })

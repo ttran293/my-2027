@@ -13,40 +13,31 @@ async function permitted(local: boolean) {
     return true
   }
 
-  const url = process.env.UPSTASH_REDIS_REST_URL
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN
-  if (!url?.startsWith('https://') || !token) throw Error('Missing limiter')
-  const commands = [
-    [60, 5],
-    [3600, 20],
-  ].flatMap(([seconds]) => {
-    const key =
-      'my-2027:login:' + seconds + ':' + Math.floor(now / (seconds * 1000))
-    return [
-      ['INCR', key],
-      ['EXPIRE', key, seconds * 2],
-    ]
-  })
-  const response = await fetch(url.replace(/\/$/, '') + '/multi-exec', {
+  const { NHOST_SUBDOMAIN: sub, NHOST_REGION: region, NHOST_ADMIN_SECRET: key } = process.env
+  if (!key || ![sub, region].every(s => s && /^[a-z0-9-]+$/.test(s)))
+    throw Error('Missing limiter configuration')
+
+  // Fixed SQL only. Neither the PIN nor the request metadata goes to Hasura.
+  const response = await fetch(`https://${sub}.hasura.${region}.nhost.run/v2/query`, {
     method: 'POST',
-    headers: {
-      Authorization: 'Bearer ' + token,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(commands),
-    signal: AbortSignal.timeout(4000),
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json', 'x-hasura-admin-secret': key },
+    body: JSON.stringify({
+      type: 'run_sql',
+      args: {
+        source: 'default',
+        sql: "SELECT CASE WHEN journal_private.allow_pin_attempt() THEN '1' ELSE '0' END AS allowed",
+      },
+    }),
+    signal: AbortSignal.timeout(6000),
     cache: 'no-store',
   })
   if (!response.ok) throw Error('Limiter unavailable')
-  const rows = await response.json()
-  if (
-    rows.length !== 4 ||
-    !rows.every(
-      (r: { result: number }) => Number.isSafeInteger(r.result) && r.result > 0,
-    )
-  )
+  const { result } = await response.json()
+  const value = result?.[1]?.[0]
+  if (result?.[0]?.[0] !== 'allowed' || (value !== '1' && value !== '0'))
     throw Error('Invalid limiter response')
-  return rows[0].result <= 5 && rows[2].result <= 20
+  return value === '1'
 }
 
 export async function POST(request: Request) {
