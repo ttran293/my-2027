@@ -74,3 +74,24 @@ test('no login if shared limiter is missing or offline', async () => {
   delete process.env.UPSTASH_REDIS_REST_TOKEN
   assert.equal((await attempt()).status, 503)
 })
+
+test('Vercel deployment origins work without a fixed origin or content length', async () => {
+  const site = 'my-2027-fixture.vercel.app'
+  process.env.VERCEL_URL = site
+  delete process.env.JOURNAL_ORIGIN
+  const post = (host, pin) => POST(new Request('https://' + host + '/api/session', {
+    method: 'POST', headers: { host, origin: 'https://' + host }, body: pin,
+  }))
+  const blocked = await post('other.vercel.app', '512634')
+  assert.equal(blocked.status, 403)
+  assert.equal((await blocked.json()).error, 'origin')
+  assert.equal((await post(site, '5126347')).status, 400)
+  delete process.env.UPSTASH_REDIS_REST_TOKEN
+  const missing = await post(site, '512634')
+  assert.equal((await missing.json()).error, 'limiter_config')
+  process.env.UPSTASH_REDIS_REST_TOKEN = 'test'
+  globalThis.fetch = async url => url.includes('/multi-exec')
+    ? Response.json(Array.from({length:4},()=>({result:1})))
+    : Response.json({session:{accessToken:'mock'}})
+  assert.equal((await post(site,'512634')).status, 200)
+})

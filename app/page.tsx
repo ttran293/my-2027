@@ -461,18 +461,28 @@ export default function Home() {
     warn('')
     try {
       const res = await fetch('/api/session', { method: 'POST', body: pin })
-      if (!res.ok) {
+      if (res.redirected || !res.headers.get('content-type')?.includes('application/json')) {
         setDigits(0)
-        warn(
-          res.status === 401
-            ? 'Incorrect passcode'
-            : res.status === 429
-              ? 'Too many attempts. Try again later.'
-              : 'Sign-in unavailable',
-        )
+        warn('Check Vercel deployment access.')
         return
       }
-      nhost.sessionStorage.set(await res.json())
+      const result = await res.json()
+      if (!res.ok) {
+        setDigits(0)
+        const messages: Record<string, string> = {
+          origin: 'This domain is not configured for sign-in.',
+          pin: 'Incorrect passcode',
+          pin_config: 'Set a valid production PIN.',
+          journal_config: 'Journal credentials are missing.',
+          limiter_config: 'Check the Upstash rate limiter settings.',
+          nhost: 'Nhost sign-in failed. Check the journal credentials.',
+          limit: 'Too many attempts. Try again later.',
+          invalid_request: 'Enter six digits.',
+        }
+        warn(messages[result.error] || 'Sign-in unavailable')
+        return
+      }
+      nhost.sessionStorage.set(result)
       if (!pending.current) open('')
       await init()
     } catch {

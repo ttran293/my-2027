@@ -19,13 +19,13 @@ Use the Next.js preset with the project root as the build directory. Use Product
 | NHOST_SUBDOMAIN, NHOST_REGION | Existing project identifiers, exposed in the client build |
 | JOURNAL_EMAIL, JOURNAL_PASSWORD | Existing dedicated account from the local .env |
 | JOURNAL_PASSCODE | Fresh random six-digit PIN, kept as text |
-| JOURNAL_ORIGIN | Exact public HTTPS origin, including scheme and no trailing slash |
+| JOURNAL_ORIGIN | Optional extra HTTPS origin for a custom domain |
 | UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN | Private Upstash Redis REST endpoint and read/write token |
 
 Keep the Nhost admin secret local. Never upload .env files. The app needs no admin credential for normal use.
 Do not rerun provisioning against the existing project. Preserve the existing account so the public view continues to reference its ID.
 
-On Vercel the login handler requires an exact origin match. The shared limiter uses one budget for the single owner and counts all well-formed attempts, including successful sign-ins. Limits are five per calendar minute and twenty per clock hour. Anonymous users could exhaust this budget. If the Redis service is missing or unavailable, login fails closed. Configure the stable production URL before enabling login, and redeploy after configuration changes.
+On Vercel the login handler matches the request origin and host against VERCEL_URL, VERCEL_BRANCH_URL, VERCEL_PROJECT_PRODUCTION_URL or JOURNAL_ORIGIN. Enable automatic system environment variables or set JOURNAL_ORIGIN explicitly. The shared limiter uses one budget for the single owner and counts all well-formed attempts, including successful sign-ins. Limits are five per calendar minute and twenty per clock hour. Anonymous users could exhaust this budget. If the Redis service is missing or unavailable, login fails closed. Redeploy after changing any project variables.
 
 Before relying on the hosted version, test logged-out access, PIN entry, session refresh, sign-out and a photo round-trip with a disposable entry. Check that guests can see the note and photo but cannot edit the entry. Production credentials and shared limits have only been tested locally with mocks.
 
