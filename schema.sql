@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS public.entries (
  rating smallint not null check (rating between 1 and 10),
  comment text check(char_length(comment)<=5000),
  photo_id uuid unique references storage.files(id) on delete set null,
+ s3_photo_id uuid unique,
  created_at timestamptz default now(), updated_at timestamptz default now(),
  constraint entries_owner_date unique(user_id,entry_date)
 );

@@ -1,3 +1,5 @@
+import { getPhoto } from '../photos.js'
+
 const base = (service: string) =>
   'https://' +
   process.env.NHOST_SUBDOMAIN +
@@ -56,7 +58,7 @@ export async function GET(request: Request) {
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
         query:
-          'query Memory($date:date!) {entries(where:{entry_date:{_eq:$date}},limit:1){comment photo_id}}',
+          'query Memory($date:date!) {entries(where:{entry_date:{_eq:$date}},limit:1){comment photo_id s3_photo_id}}',
         variables: { date },
       }),
     })
@@ -67,9 +69,14 @@ export async function GET(request: Request) {
     if (!entry) return fail(404)
     if (!params.has('photo'))
       return Response.json(
-        { comment: entry.comment || '', hasPhoto: !!entry.photo_id },
+        { comment: entry.comment || '', hasPhoto: !!(entry.s3_photo_id || entry.photo_id) },
         { headers },
       )
+    if (entry.s3_photo_id) {
+      return new Response(await getPhoto(date, entry.s3_photo_id), {
+        headers: { ...headers, 'Content-Type': 'image/webp' },
+      })
+    }
     if (!entry.photo_id) return fail(404)
     const image = await fetch(
       base('storage') + '/files/' + encodeURIComponent(entry.photo_id),

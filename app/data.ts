@@ -3,6 +3,7 @@ export type Day = {
   entry_date: string
   rating: number
   comment: string
+  s3_photo_id?: string | null
   photo_id?: string | null
   blob?: Blob
 }
@@ -28,41 +29,33 @@ async function graphql(query: string, variables: {} = {}) {
 }
 export async function read() {
   const { entries } = await graphql(
-    'query { entries { entry_date rating comment photo_id } }',
+    'query { entries { entry_date rating comment photo_id s3_photo_id } }',
   )
   return Object.fromEntries(entries.map((d) => [d.entry_date, d])) as Days
 }
 export async function write(days: Days, entry: Day, remove = false) {
   const { entry_date, rating, comment, blob } = entry
-  const old = days[entry_date]?.photo_id
+  const session = await nhost.refreshSession(60)
+  if (!session) throw Error('session')
+  const form = new FormData()
+  form.set('date', entry_date)
+  form.set('rating', String(rating))
+  form.set('comment', comment || '')
+  const hadPhoto = days[entry_date]?.photo_id || days[entry_date]?.s3_photo_id
+  const cleared = hadPhoto && !entry.photo_id && !entry.s3_photo_id
+  form.set('action', remove ? 'delete' : blob ? 'upload' : cleared ? 'remove' : 'keep')
+  if (blob && !remove) form.set('photo', blob, entry_date + '.webp')
+  const response = await fetch('/api/entries', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + session.accessToken },
+    body: form,
+  })
+  const { day, cleanupFailed, error } = await response.json()
+  if (!response.ok) throw Error(error)
   const result = { ...days }
   if (remove) delete result[entry_date]
-  else result[entry_date] = entry
-  let photo_id = entry.photo_id || null
-  if (remove)
-    await graphql(
-      'mutation Delete($date:date!){delete_entries(where:{entry_date:{_eq:$date}}){affected_rows}}',
-      { date: entry_date },
-    )
-  else {
-    if (blob)
-      photo_id = (
-        await nhost.storage.uploadFiles({
-          'bucket-id': 'daydot',
-          'file[]': [
-            new File([blob], entry_date + '.webp', { type: 'image/webp' }),
-          ],
-        })
-      ).body.processedFiles[0].id
-    await graphql(
-      'mutation Save($day:entries_insert_input!){insert_entries_one(object:$day,on_conflict:{constraint:entries_owner_date,update_columns:[rating,comment,photo_id]}){id}}',
-      { day: { entry_date, rating, comment, photo_id } },
-    )
-    result[entry_date] = { entry_date, rating, comment, photo_id }
-  }
-  if (old && (remove || old !== photo_id))
-    await nhost.storage.deleteFile(old).catch(() => {})
-  return result
+  else result[entry_date] = day
+  return { result, cleanupFailed }
 }
 export async function compress(file: File) {
   const img = await createImageBitmap(file)

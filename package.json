@@ -9,6 +9,7 @@
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1200.0",
     "@fontsource-variable/inter": "^6.0.2",
     "@fontsource/instrument-serif": "^6.0.1",
     "@nhost/nhost-js": "^4.11.0",
@@ -20,6 +21,7 @@
     "otpauth": "^9.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
     "typescript": "^5.9.3"
   },
   "devDependencies": {

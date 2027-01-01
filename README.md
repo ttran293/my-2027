@@ -30,6 +30,11 @@ Use the Next.js preset with the project root as the build directory. Use Product
 | JOURNAL_TOTP_SECRET | Copy only the 32-character value from .env.local. Remove the obsolete JOURNAL_PASSCODE variable. |
 | JOURNAL_ORIGIN | Optional extra HTTPS origin for a custom domain |
 | NHOST_ADMIN_SECRET | Server-only Hasura secret for the shared sign-in limit and replay check |
+| JOURNAL_S3_REGION, JOURNAL_S3_BUCKET | AWS region and bucket for journal photos |
+| JOURNAL_S3_ACCESS_KEY_ID, JOURNAL_S3_SECRET_ACCESS_KEY | Server-only AWS credentials with GetObject, PutObject and DeleteObject on the bucket's my-2027/* prefix |
+| JOURNAL_ASSET_BASE_URL | Optional HTTPS asset origin serving the bucket root. Leave empty for private S3 reads. |
+
+Photos upload only to S3. Nhost holds the journal text, ratings and a UUID in `s3_photo_id`. The server builds `my-2027/<date>/<uuid>.webp` from that reference. Public reads go through the memory route, so the bucket can stay private. Existing Nhost photo references remain readable. For an older database run `node --env-file=.env setup-s3.mjs` once before deploying the new code. The current project already has this change.
 
 The existing project has the updated counter. For a fresh project or an upgrade from fixed PINs, run `node --env-file=.env setup-limiter.mjs` once from the project root. This installs and tests the counter without changing entries. Keep the admin secret strictly server-side. Never prefix it with NEXT_PUBLIC_ or upload .env files.
 Do not rerun provisioning against the existing project. Preserve the existing account so the public view continues to reference its ID.

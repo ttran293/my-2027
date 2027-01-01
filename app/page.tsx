@@ -64,7 +64,7 @@ function DayPhoto({ source, memory, sound }: {
     async function load(source: string | Blob) {
       let blob: Blob
       if (typeof source !== 'string') blob = source
-      else if (memory) {
+      else if (memory || source.startsWith('/api/memory?')) {
         const res = await fetch(source, { signal, cache: 'no-store' })
         if (!res.ok) throw Error()
         blob = await res.blob()
@@ -572,13 +572,18 @@ export default function Home() {
     wait(true)
     warn('')
     try {
-      setDays(await write(days, draft, remove))
+      const { result, cleanupFailed } = await write(days, draft, remove)
+      setDays(result)
       sound.cue(remove ? 'close' : 'save')
       delete drafts.current[draft.entry_date]
       markSaved(draft.entry_date)
       open('')
-    } catch {
-      warn('Could not save this change. Check your connection and try again.')
+      if (cleanupFailed) warn('Saved, but the old photo could not be deleted from storage.')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      warn(message === 'upload' ? 'Photo upload failed. Check S3 access.' :
+        message === 'session' ? 'Please sign in again.' :
+        'Could not save this change. Check your connection and try again.')
     } finally {
       wait(false)
     }
@@ -876,19 +881,24 @@ export default function Home() {
                 onChange={(e) => edit({ ...draft, comment: e.target.value })}
               />
               <div className="upload">
-                <DayPhoto source={draft.blob || draft.photo_id || null} sound={sound} />
-                {(draft.blob || draft.photo_id) && (
+                <DayPhoto
+                  source={draft.blob || (draft.s3_photo_id
+                    ? '/api/memory?date=' + draft.entry_date + '&photo=1&v=' + draft.s3_photo_id
+                    : draft.photo_id || null)}
+                  sound={sound}
+                />
+                {(draft.blob || draft.photo_id || draft.s3_photo_id) && (
                   <button
                     aria-label="Remove photo"
                     onClick={() =>
-                      edit({ ...draft, photo_id: null, blob: undefined })
+                      edit({ ...draft, photo_id: null, s3_photo_id: null, blob: undefined })
                     }
                   >
                     <X />
                   </button>
                 )}
                 <label>
-                  {draft.blob || draft.photo_id
+                  {draft.blob || draft.photo_id || draft.s3_photo_id
                     ? 'replace photo'
                     : 'add a photo'}
                   <input
@@ -905,7 +915,7 @@ export default function Home() {
                       try {
                         const blob = await compress(f)
                         edit(
-                          (prev) => prev && { ...prev, blob, photo_id: null },
+                          (prev) => prev && { ...prev, blob, photo_id: null, s3_photo_id: null },
                         )
                       } catch {
                         warn('Try a smaller JPEG, PNG or WebP image.')

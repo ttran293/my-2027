@@ -33,7 +33,7 @@ const db = source.name
 const changes = []
 for (const [name, fields] of Object.entries({
   profiles: ['username', 'display_name', 'timezone', 'theme', 'color_palette'],
-  entries: ['entry_date', 'rating', 'comment', 'photo_id'],
+  entries: ['entry_date', 'rating', 'comment', 'photo_id', 's3_photo_id'],
   files: ['name', 'bucket_id', 'id', 'metadata'],
 })) {
   const file = name === 'files'
