@@ -332,9 +332,7 @@ h2 {
   opacity: 0.6;
   transform: scale(1);
 }
-.upload img {
-  animation: rise 0.28s ease-out;
-}
+
 textarea {
   width: 100%;
   height: 105px;
@@ -353,12 +351,15 @@ textarea:focus {
   position: relative;
   margin: 12px 0 26px;
 }
+.upload .day-photo[data-expanded] {
+  margin-bottom: 12px;
+}
+.upload:not(:has(img[data-current], .blank)) button {
+  visibility: hidden;
+}
 .upload img {
-  display: block;
   width: 100%;
   max-height: 35vh;
-  object-fit: contain;
-  margin-bottom: 12px;
 }
 .upload button {
   position: absolute;
@@ -535,19 +536,38 @@ dialog.memory {
 .editor {
   animation: unveil 0.28s ease-out backwards;
 }
-.memory figure {
-  margin: 22px 0 0;
-  display: grid;
-  place-items: center;
-  height: min(44dvh, 360px);
+.day-photo {
+  overflow: hidden;
+  margin: 0;
+  transition: height 0.42s cubic-bezier(0.2, 0.75, 0.25, 1),
+    margin 0.42s cubic-bezier(0.2, 0.75, 0.25, 1);
 }
-.memory img {
+.day-photo img {
   display: block;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
+  margin: auto;
+  max-width: 100%;
   object-fit: contain;
-  animation: unveil 0.42s ease-out backwards;
+  opacity: 0;
+  transition: opacity 0.16s ease-out;
+}
+.day-photo img[data-current] {
+  opacity: 1;
+  transition: opacity 0.32s ease-out 0.06s;
+}
+@starting-style {
+  .day-photo img[data-current] {
+    opacity: 0;
+  }
+}
+.memory .day-photo[data-expanded] {
+  margin-top: 20px;
+}
+.memory .day-photo img {
+  max-height: min(37svh, 350px);
+}
+.memory .leaving {
+  opacity: 0;
+  transition: opacity 0.14s ease-out;
 }
 .blank,
 .memoryAction {
@@ -560,7 +580,6 @@ dialog.memory {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 18px 0 0;
-  animation: unveil 0.4s 0.42s ease-out backwards;
 }
 .memoryAction {
   padding: 10px 0;
@@ -608,13 +627,13 @@ label {
   animation: slide-in 0.32s cubic-bezier(0.18, 0.76, 0.18, 1) both;
 }
 .memory .next {
-  --step: 26px;
+  --step: 12px;
 }
 .memory .previous {
-  --step: -26px;
+  --step: -12px;
 }
-.memory :is(.next, .previous) .description {
-  animation: none;
+.memory .day-photo[data-loading] + div {
+  animation-play-state: paused;
 }
 @keyframes slide-in {
   from {
@@ -626,12 +645,6 @@ label {
 dialog[open].closing {
   transform: translate(calc(var(--from-x) * 0.64), calc(var(--from-y) * 0.64))
     scale(0.65);
-}
-.memory figure {
-  overflow: hidden;
-}
-.memory figure img {
-  max-height: min(44dvh, 360px);
 }
 .close {
   width: 44px;
@@ -752,7 +765,7 @@ footer {
 main.expanded {
   padding-bottom: 40px;
 }
-main.expanded:has(> dialog[open] :is(figure:not([hidden]), .upload img)) {
+main.expanded:has(> dialog[open] .day-photo[data-expanded]) {
   padding-top: clamp(30px, 10svh, 118px);
 }
 .dot[aria-current='date']::after {
@@ -802,19 +815,6 @@ dialog.inline.memory[open] {
 }
 .inline .description {
   margin: 12px 0 0;
-  animation-delay: 0s;
-}
-.inline figure[hidden] {
-  display: none;
-}
-.inline figure {
-  height: auto;
-}
-.inline figure img {
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: min(37svh, 350px);
 }
 @media (max-width: 740px) and (orientation: portrait) {
   main {
@@ -827,11 +827,10 @@ dialog.inline.memory[open] {
       calc(50svh - var(--rows) / 2 - 53px - var(--spacing) / 2)
     );
   }
-  main.expanded:has(> dialog[open] :is(figure:not([hidden]), .upload img)) {
+  main.expanded:has(> dialog[open] .day-photo[data-expanded]) {
     padding-top: 24px;
-    --spacing: 18px;
   }
-  main.expanded:has(> dialog[open] :is(figure:not([hidden]), .upload img))
+  main.expanded:has(> dialog[open] .day-photo[data-expanded])
     .grid {
     max-width: min(100%, 30svh);
   }
@@ -851,7 +850,7 @@ dialog.inline.memory[open] {
     --spacing: 18px;
     padding-block: 12px;
   }
-  main.expanded:has(> dialog[open] :is(figure:not([hidden]), .upload img)) {
+  main.expanded:has(> dialog[open] .day-photo[data-expanded]) {
     padding-top: 12px;
   }
 }

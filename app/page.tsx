@@ -40,44 +40,118 @@ const labels = Object.fromEntries(
   dates.map((key) => [key, formatter.format(dateOf(key)).toLowerCase()]),
 )
 const pretty = (key: string) => labels[key]
-function Photo({ d }: { d: Day }) {
-  const [src, set] = useState<string | null>('')
+// Keep the previous photo's footprint while the next date is loading.
+// Undefined means the entry is pending, null means it has no photo.
+function DayPhoto({ source, memory, sound }: {
+  source: string | Blob | null | undefined
+  memory?: boolean
+  sound: JournalSound
+}) {
+  const [image, setImage] = useState<{ source: string | Blob, url: string } | null>(null)
+  const [failed, setFailed] = useState<string | Blob | null>(null)
+  const [height, setHeight] = useState(0)
+  const current = !!image && image.source === source
+  const loading = !!source && !current && failed !== source
+  const expanded = current || (source !== null && failed !== source && height > 0)
+  const [slow, setSlow] = useState(false)
+  const element = useRef<HTMLImageElement>(null)
+
   useEffect(() => {
-    let active = true,
-      url = ''
-    async function load() {
-      const blob =
-        d.blob ||
-        (d.photo_id ? (await nhost.storage.getFile(d.photo_id)).body : null)
-      if (active && blob) {
-        url = URL.createObjectURL(blob)
-        set(url)
+    setSlow(false)
+    if (!source || current) return
+    const controller = new AbortController()
+    const { signal } = controller
+    async function load(source: string | Blob) {
+      let blob: Blob
+      if (typeof source !== 'string') blob = source
+      else if (memory) {
+        const res = await fetch(source, { signal, cache: 'no-store' })
+        if (!res.ok) throw Error()
+        blob = await res.blob()
+      } else blob = (await nhost.storage.getFile(source)).body
+      if (signal.aborted) return
+      const url = URL.createObjectURL(blob)
+      const next = new Image()
+      next.src = url
+      try {
+        await next.decode()
+      } catch (error) {
+        URL.revokeObjectURL(url)
+        throw error
       }
+      if (signal.aborted) return URL.revokeObjectURL(url)
+      setImage({ source, url })
+      if (memory) sound.cue('photo')
     }
-    set('')
-    load().catch(() => {
-      if (active) set(null)
-    })
+    setFailed(null)
+    const timer = setTimeout(() => setSlow(true), 700)
+    load(source).catch(() => {
+      if (!signal.aborted) setFailed(source)
+    }).finally(() => clearTimeout(timer))
     return () => {
-      active = false
-      if (url) URL.revokeObjectURL(url)
+      clearTimeout(timer)
+      controller.abort()
     }
-  }, [d.blob, d.photo_id])
-  return src ? (
-    <img src={src} alt="Journal photo" />
-  ) : (
-    <div className="blank" role="status">
-      {src === null ? 'photo unavailable' : 'loading photo…'}
-    </div>
+  }, [source, current, memory, sound])
+
+  useEffect(() => {
+    if (image) return () => URL.revokeObjectURL(image.url)
+  }, [image])
+
+  useEffect(() => {
+    if (!image || expanded) return
+    const timer = setTimeout(() => setImage(null), 440)
+    return () => clearTimeout(timer)
+  }, [image, expanded])
+
+  useLayoutEffect(() => {
+    const img = element.current
+    if (!expanded || !img) {
+      setHeight(0)
+      return
+    }
+    const measure = () => setHeight(img.offsetHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(img)
+    return () => observer.disconnect()
+  }, [image, expanded])
+
+  return (
+    <>
+      <div
+        className="day-photo"
+        data-expanded={expanded || undefined}
+        data-loading={(loading && !slow) || undefined}
+        aria-hidden={!current}
+        style={{ height }}
+      >
+        {image && (
+          <img
+            key={image.url}
+            ref={element}
+            src={image.url}
+            data-current={current || undefined}
+            alt="Journal photo"
+          />
+        )}
+      </div>
+      {!memory && source && failed === source && (
+        <div className="blank" role="status">photo unavailable</div>
+      )}
+    </>
   )
 }
-function MemoryContent({ date, sound }: { date: string, sound: JournalSound }) {
+
+function MemoryContent({ date, sound, direction }: {
+  date: string, sound: JournalSound, direction: number
+}) {
   const [content, setContent] = useState<{
+    date: string
     comment: string
     hasPhoto: boolean
+    failed?: boolean
   } | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [photo, setPhoto] = useState<'loading' | 'ready' | 'missing'>('loading')
   const url = '/api/memory?date=' + date
   useEffect(() => {
     const controller = new AbortController()
@@ -85,35 +159,25 @@ function MemoryContent({ date, sound }: { date: string, sound: JournalSound }) {
       .then(async (res) => {
         if (!res.ok) throw Error()
         const value = await res.json()
-        if (!controller.signal.aborted) setContent(value)
+        if (!controller.signal.aborted) setContent({ ...value, date })
       })
       .catch(() => {
-        if (!controller.signal.aborted) setFailed(true)
+        if (!controller.signal.aborted)
+          setContent({ date, comment: '', hasPhoto: false, failed: true })
       })
     return () => controller.abort()
-  }, [url])
+  }, [date, url])
+  const pending = content?.date !== date
   return (
     <>
-      {content?.hasPhoto && photo !== 'missing' && (
-        <figure hidden={photo !== 'ready'}>
-          <img
-            src={url + '&photo=1'}
-            alt={pretty(date)}
-            onLoad={() => {
-              setPhoto('ready')
-              sound.cue('photo')
-            }}
-            onError={() => setPhoto('missing')}
-          />
-        </figure>
-      )}
-      {content?.comment?.trim() && (
-        <p className="description">{content.comment.trim()}</p>
-      )}
-      {failed && (
-        <p role="status" className="blank">
-          memory unavailable
-        </p>
+      <DayPhoto memory sound={sound}
+        source={pending ? undefined : content?.hasPhoto ? url + '&photo=1' : null} />
+      {content && (
+        <div key={content.date} aria-hidden={pending}
+          className={pending ? 'leaving' : direction > 0 ? 'next' : direction < 0 ? 'previous' : 'initial'}>
+          {content.comment?.trim() && <p className="description">{content.comment.trim()}</p>}
+          {content.failed && <p role="status" className="blank">memory unavailable</p>}
+        </div>
       )}
     </>
   )
@@ -754,17 +818,10 @@ export default function Home() {
             <X />
           </button>
           {panel === 'memory' && draft && (
-            <div
-              key={draft.entry_date}
-              className={
-                direction > 0 ? 'next' : direction < 0 ? 'previous' : 'initial'
-              }
-            >
-              <MemoryContent date={draft.entry_date} sound={sound} />
-            </div>
+            <MemoryContent date={draft.entry_date} sound={sound} direction={direction} />
           )}
           {panel === 'edit' && draft && (
-            <div key={draft.entry_date} className="editor">
+            <div className="editor">
               <div
                 className="rate"
                 onPointerDown={() => { lastRating.current = 0 }}
@@ -811,6 +868,7 @@ export default function Home() {
               </div>
 
               <textarea
+                key={draft.entry_date}
                 aria-label="Comment"
                 placeholder="note"
                 maxLength={5000}
@@ -818,18 +876,16 @@ export default function Home() {
                 onChange={(e) => edit({ ...draft, comment: e.target.value })}
               />
               <div className="upload">
+                <DayPhoto source={draft.blob || draft.photo_id || null} sound={sound} />
                 {(draft.blob || draft.photo_id) && (
-                  <>
-                    <Photo d={draft} />
-                    <button
-                      aria-label="Remove photo"
-                      onClick={() =>
-                        edit({ ...draft, photo_id: null, blob: undefined })
-                      }
-                    >
-                      <X />
-                    </button>
-                  </>
+                  <button
+                    aria-label="Remove photo"
+                    onClick={() =>
+                      edit({ ...draft, photo_id: null, blob: undefined })
+                    }
+                  >
+                    <X />
+                  </button>
                 )}
                 <label>
                   {draft.blob || draft.photo_id
@@ -837,6 +893,7 @@ export default function Home() {
                     : 'add a photo'}
                   <input
                     hidden
+                    key={draft.entry_date}
                     type="file"
                     disabled={busy}
                     accept="image/*"
