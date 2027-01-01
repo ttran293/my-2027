@@ -129,6 +129,58 @@ footer {
 footer span {
   display: block;
 }
+.sound {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  right: max(14px, env(safe-area-inset-right));
+  display: flex;
+  color: #73736e;
+  animation: veil 0.5s ease-out 1s backwards;
+}
+.sound button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  transition: color 0.2s, transform 0.2s;
+}
+.sound button:hover,
+.sound button:focus-visible {
+  color: #18552e;
+}
+.sound button:active {
+  transform: scale(0.9);
+}
+.sound svg[fill="currentColor"] {
+  width: 12px;
+  height: 12px;
+  color: #31834b;
+}
+.away .sound {
+  visibility: hidden;
+}
+.dot[data-playing]::after {
+  opacity: 1;
+  transform: scale(1.12);
+  border-color: #31834b;
+}
+.dot[data-playing]::before {
+  content: '';
+  position: absolute;
+  inset: 10%;
+  border-radius: 50%;
+  background: #49a86244;
+  animation: echo 0.55s ease-out forwards;
+  pointer-events: none;
+}
+@media (max-width: 740px), (max-height: 520px) {
+  .sound {
+    position: absolute;
+    top: max(2px, env(safe-area-inset-top));
+    bottom: auto;
+    right: 4px;
+  }
+}
 
 @keyframes rise {
   from {
@@ -222,6 +274,7 @@ h2 {
   justify-content: space-between;
 }
 .rate {
+  touch-action: pan-y;
   gap: 5px;
   margin: 28px 0 16px;
 }

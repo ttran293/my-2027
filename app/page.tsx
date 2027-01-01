@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react'
-import { X } from 'lucide-react'
+import { X, Volume2, VolumeX, AudioLines, Square } from 'lucide-react'
+import { JournalSound } from './sound'
 import {
   nhost,
   read,
@@ -70,7 +71,7 @@ function Photo({ d }: { d: Day }) {
     </div>
   )
 }
-function MemoryContent({ date }: { date: string }) {
+function MemoryContent({ date, sound }: { date: string, sound: JournalSound }) {
   const [content, setContent] = useState<{
     comment: string
     hasPhoto: boolean
@@ -98,7 +99,10 @@ function MemoryContent({ date }: { date: string }) {
           <img
             src={url + '&photo=1'}
             alt={pretty(date)}
-            onLoad={() => setPhoto('ready')}
+            onLoad={() => {
+              setPhoto('ready')
+              sound.cue('photo')
+            }}
             onError={() => setPhoto('missing')}
           />
         </figure>
@@ -115,6 +119,32 @@ function MemoryContent({ date }: { date: string }) {
   )
 }
 export default function Home() {
+  const [sound] = useState(() => new JournalSound())
+  const [audible, setAudible] = useState(false)
+  const [playing, setPlaying] = useState('')
+  const [supported, setSupported] = useState(false)
+  const lastRating = useRef(0)
+  function stopYear() {
+    sound.stop()
+    setPlaying('')
+  }
+  useEffect(() => {
+    setSupported(!!window.AudioContext)
+    setAudible(sound.restore())
+    const activate = () => sound.activate()
+    const hide = () => {
+      if (document.hidden) stopYear()
+    }
+    window.addEventListener('pointerdown', activate, true)
+    window.addEventListener('keydown', activate, true)
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      window.removeEventListener('pointerdown', activate, true)
+      window.removeEventListener('keydown', activate, true)
+      document.removeEventListener('visibilitychange', hide)
+      sound.dispose()
+    }
+  }, [sound])
   const [days, setDays] = useState<Days>({})
   const [draft, edit] = useState<Day | null>(null),
     [panel, show] = useState(''),
@@ -230,6 +260,8 @@ export default function Home() {
           )
         })
         root.dataset.started = 'true'
+        sound.activate()
+        sound.cue('rain')
       })
     }
     start()
@@ -286,6 +318,9 @@ export default function Home() {
     }
   }, [closing])
   function open(name: string) {
+    if (name && playing) stopYear()
+    if (name === 'memory' || name === 'edit') sound.cue('open')
+    if (!name && panel === 'memory') sound.cue('close')
     slide(0)
     warn('')
     preview(null)
@@ -341,6 +376,7 @@ export default function Home() {
       preview(null)
     }
     slide(step)
+    sound.cue('open')
     edit(days[key])
     modal.current?.scrollTo(0, 0)
   }
@@ -359,13 +395,15 @@ export default function Home() {
       ?.closest('button[data-date]')
     if (!dot) return
     const key = dot.getAttribute('data-date')
+    if (key && key !== hover) sound.touch(days[key]?.rating)
     preview(key)
   }
 
+  const displayed = playing || hover
   const caption = !initialLoadDone
     ? ''
-    : hover
-      ? pretty(hover) + (days[hover] ? ' — ' + days[hover].rating + '/10' : '')
+    : displayed
+      ? pretty(displayed) + (days[displayed] ? ' — ' + days[displayed].rating + '/10' : '')
       : String(total).padStart(3, '0') + ' / 365'
   function cell(key: string, i: number) {
     const rating = days[key]?.rating
@@ -373,6 +411,7 @@ export default function Home() {
       <button
         key={key}
         data-date={key}
+        data-playing={playing === key || undefined}
         aria-current={key === selected ? 'date' : undefined}
         className={saved === key && !panel ? 'dot saved' : 'dot'}
         aria-label={pretty(key) + (rating ? ', ' + rating + '/10' : '')}
@@ -403,7 +442,10 @@ export default function Home() {
         }}
         onFocus={(e) => {
           focusDay(i)
-          if (e.currentTarget.matches(':focus-visible')) preview(key)
+          if (e.currentTarget.matches(':focus-visible')) {
+            preview(key)
+            sound.touch(rating)
+          }
         }}
         onBlur={() => preview(null)}
         onClick={(e) => {
@@ -415,7 +457,10 @@ export default function Home() {
           select(key)
         }}
         onPointerEnter={(e) => {
-          if (e.pointerType === 'mouse') preview(key)
+          if (e.pointerType === 'mouse') {
+            preview(key)
+            sound.touch(rating)
+          }
         }}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse' && !drag.current) preview(null)
@@ -430,6 +475,7 @@ export default function Home() {
     () => dates.map(cell),
     [
       days,
+      playing,
       focusIndex,
       saved,
       panel,
@@ -447,6 +493,7 @@ export default function Home() {
     warn('')
     try {
       setDays(await write(days, draft, remove))
+      sound.cue(remove ? 'close' : 'save')
       delete drafts.current[draft.entry_date]
       markSaved(draft.entry_date)
       open('')
@@ -468,6 +515,7 @@ export default function Home() {
       }
       const result = await res.json()
       if (!res.ok) {
+        sound.cue('error')
         setDigits(0)
         const messages: Record<string, string> = {
           origin: 'This domain is not configured for sign-in.',
@@ -483,6 +531,7 @@ export default function Home() {
         return
       }
       nhost.sessionStorage.set(result)
+      sound.cue('unlock')
       if (!pending.current) open('')
       await init()
     } catch {
@@ -496,6 +545,7 @@ export default function Home() {
     <main
       className={inline ? 'expanded' : panel && !closing ? 'away' : ''}
       onKeyDown={(e) => {
+        if (playing && e.key === 'Escape') stopYear()
         if (inline && e.key === 'Escape' && !busy) {
           e.preventDefault()
           open('')
@@ -515,6 +565,7 @@ export default function Home() {
           disabled={busy || closing}
           aria-label={email ? 'my 2027, sign out' : 'my 2027, sign in'}
           onClick={(e) => {
+            if (playing) stopYear()
             anchor(e.currentTarget)
             if (email) {
               const refreshToken = nhost.getUserSession()?.refreshToken
@@ -571,6 +622,36 @@ export default function Home() {
       >
         <span>{!panel && error ? error : caption}</span>
       </footer>
+      {supported && (
+        <aside className="sound" aria-label="Sound">
+          {!panel && total > 0 && (
+            <button
+              aria-label={playing ? 'Stop playback' : 'Listen to your year'}
+              title={playing ? 'Stop playback' : 'Listen to your year'}
+              onClick={() => {
+                if (playing) return stopYear()
+                sound.enable(true)
+                setAudible(true)
+                sound.play(recorded.map(date => ({ date, rating: days[date].rating })), setPlaying)
+              }}
+            >
+              {playing ? <Square size={14} fill="currentColor" /> : <AudioLines />}
+            </button>
+          )}
+          <button
+            aria-label={audible ? 'Mute sound' : 'Enable sound'}
+            title={audible ? 'Mute sound' : 'Enable sound'}
+            onClick={() => {
+              sound.enable(!audible)
+              setAudible(!audible)
+              if (audible) setPlaying('')
+              else sound.cue('rain')
+            }}
+          >
+            {audible ? <Volume2 /> : <VolumeX />}
+          </button>
+        </aside>
+      )}
       <dialog
         ref={modal}
         aria-label={
@@ -633,14 +714,36 @@ export default function Home() {
                   {draft.rating}/10
                 </span>
               </div>
-              <MemoryContent date={draft.entry_date} />
+              <MemoryContent date={draft.entry_date} sound={sound} />
             </div>
           )}
           {panel === 'edit' && draft && (
             <div key={draft.entry_date} className="editor">
               <h2>{pretty(draft.entry_date)}</h2>
 
-              <div className="rate">
+              <div
+                className="rate"
+                onPointerDown={() => { lastRating.current = 0 }}
+                onPointerMove={(e) => {
+                  if (e.pointerType === 'mouse' || !e.isPrimary) return
+                  const button = document.elementFromPoint(e.clientX, e.clientY)
+                  if (button?.parentElement !== e.currentTarget) return
+                  const rating = Number(button.textContent)
+                  if (rating && rating !== lastRating.current) {
+                    lastRating.current = rating
+                    sound.touch(rating)
+                  }
+                }}
+                onPointerUp={(e) => {
+                  if (e.pointerType === 'mouse' || !lastRating.current) return
+                  const button = document.elementFromPoint(e.clientX, e.clientY)
+                  if (button?.parentElement === e.currentTarget) {
+                    const rating = Number(button.textContent)
+                    edit({ ...draft, rating })
+                    sound.touch(rating, true)
+                  }
+                }}
+              >
                 {colors.slice(1).map((c, i) => (
                   <button
                     key={c}
@@ -649,7 +752,14 @@ export default function Home() {
                       background: c,
                       animationDelay: 140 + i * 22 + 'ms',
                     }}
-                    onClick={() => edit({ ...draft, rating: i + 1 })}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') sound.touch(i + 1)
+                    }}
+                    onClick={(e) => {
+                      if (e.detail && lastRating.current) return
+                      sound.touch(i + 1, true)
+                      edit({ ...draft, rating: i + 1 })
+                    }}
                   >
                     {i + 1}
                   </button>
@@ -758,6 +868,7 @@ export default function Home() {
                 onChange={(e) => {
                   const field = e.currentTarget
                   field.value = field.value.replace(/[^0-9]/g, '').slice(0, 6)
+                  if (field.value.length > digits) sound.cue('key')
                   setDigits(field.value.length)
                   if (field.value.length === 6) {
                     void unlock(field.value)
