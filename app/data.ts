@@ -1,4 +1,5 @@
 import { createClient } from '@nhost/nhost-js'
+import { DEFAULT_SESSION_KEY, MemoryStorage } from '@nhost/nhost-js/session'
 export type Day = {
   entry_date: string
   updated_at?: string
@@ -12,7 +13,17 @@ export type Days = Record<string, Day>
 export const nhost = createClient({
   subdomain: process.env.NEXT_PUBLIC_SUB!,
   region: process.env.NEXT_PUBLIC_REGION!,
+  storage: new MemoryStorage(),
 })
+
+// Older versions persisted the owner's session across tabs and browser restarts.
+export function clearLegacySession() {
+  try {
+    window.localStorage.removeItem(DEFAULT_SESSION_KEY)
+  } catch {
+    // Storage may be disabled. The current client never reads it.
+  }
+}
 export function iso(d: Date) {
   return [
     d.getFullYear(),

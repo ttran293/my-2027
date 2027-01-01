@@ -12,6 +12,8 @@ The tests use mock responses for authentication and the shared limiter. No crede
 
 ## Pair an authenticator
 
+Editing lasts for the current page only. Reloading, opening another tab or returning to a signed-in page through browser history requires a fresh code. Switching apps while the page remains open keeps the editor available so you can select a photo. Tap the title to sign out before handing over your device.
+
 1. Run `node authenticator.mjs` locally. It creates a random 160-bit key in `.env.local` on first use and reuses it on later runs.
 2. Scan `.env.authenticator.png` with an authenticator app. The entry is My 2027 / Journal. Use a fresh six-digit code each time you sign in. Codes change every 30 seconds. A clock difference of one interval is allowed.
 3. Save the key in a password manager for recovery and delete the QR image once paired. Anyone with the image or key can generate codes. Neither file belongs in Git or a deployment.

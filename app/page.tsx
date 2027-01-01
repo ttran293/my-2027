@@ -4,6 +4,7 @@ import { X, Volume2, VolumeX, Play, Square } from 'lucide-react'
 import { JournalSound } from './sound'
 import {
   nhost,
+  clearLegacySession,
   read,
   readRatings,
   write,
@@ -301,8 +302,20 @@ export default function Home() {
     }
   }
   useEffect(() => {
+    clearLegacySession()
+    // Back/forward navigation can restore a signed-in page, including its JS heap.
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted && nhost.getUserSession()) {
+        nhost.clearSession()
+        window.location.reload()
+      }
+    }
+    window.addEventListener('pageshow', restore)
     const frame = requestAnimationFrame(() => void init())
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      window.removeEventListener('pageshow', restore)
+      cancelAnimationFrame(frame)
+    }
   }, [])
   // Seed a seven-day column, then open outwards in the current grid layout.
   useEffect(() => {
