@@ -1,6 +1,7 @@
 import { createClient } from '@nhost/nhost-js'
 export type Day = {
   entry_date: string
+  updated_at?: string
   rating: number
   comment: string
   s3_photo_id?: string | null
@@ -29,7 +30,7 @@ async function graphql(query: string, variables: {} = {}) {
 }
 export async function read() {
   const { entries } = await graphql(
-    'query { entries { entry_date rating comment photo_id s3_photo_id } }',
+    'query { entries { entry_date updated_at rating comment photo_id s3_photo_id } }',
   )
   return Object.fromEntries(entries.map((d) => [d.entry_date, d])) as Days
 }
@@ -39,12 +40,13 @@ export async function write(days: Days, entry: Day, remove = false) {
   if (!session) throw Error('session')
   const form = new FormData()
   form.set('date', entry_date)
+  form.set('version', entry.updated_at || '')
   form.set('rating', String(rating))
   form.set('comment', comment || '')
   const hadPhoto = days[entry_date]?.photo_id || days[entry_date]?.s3_photo_id
   const cleared = hadPhoto && !entry.photo_id && !entry.s3_photo_id
   form.set('action', remove ? 'delete' : blob ? 'upload' : cleared ? 'remove' : 'keep')
-  if (blob && !remove) form.set('photo', blob, entry_date + '.webp')
+  if (blob && !remove) form.set('photo', blob, entry_date + (blob.type === 'image/jpeg' ? '.jpg' : '.webp'))
   const response = await fetch('/api/entries', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + session.accessToken },
@@ -65,13 +67,14 @@ export async function compress(file: File) {
   canvas.height = Math.max(1, Math.round(img.height * scale))
   canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height)
   img.close()
-  return new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(
-      (b) => (b && b.size < 3000000 ? resolve(b) : reject()),
-      'image/webp',
-      0.81,
-    ),
+  const encode = (type: string) => new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, type, 0.81),
   )
+  const webp = await encode('image/webp')
+  if (webp?.type === 'image/webp' && webp.size < 3000000) return webp
+  const jpeg = await encode('image/jpeg')
+  if (jpeg?.type !== 'image/jpeg' || jpeg.size >= 3000000) throw Error('image')
+  return jpeg
 }
 
 export async function readRatings(): Promise<Days> {

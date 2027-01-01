@@ -36,18 +36,20 @@ test('only the owner can upload, and photo bytes go only to S3', async t => {
     const { query, variables } = JSON.parse(options.body)
     if (query.startsWith('query')) return Response.json({ data: { entries: row ? [row] : [] } })
     if (conflict) return Response.json({ data: { update_entries: { affected_rows: 0 } } })
-    row = variables.day && { ...variables.day, id: 'entry', updated_at: 'now' }
-    if (query.includes('insert_entries_one')) return Response.json({ data: { insert_entries_one: { id: 'entry' } } })
+    if (row) assert.equal(variables.where.updated_at._eq, row.updated_at)
+    row = variables.day && { ...variables.day, id: 'entry', updated_at: crypto.randomUUID() }
+    if (query.includes('insert_entries_one')) return Response.json({ data: { insert_entries_one: row } })
     const op = row ? 'update_entries' : 'delete_entries'
-    return Response.json({ data: { [op]: { affected_rows: 1 } } })
+    return Response.json({ data: { [op]: { affected_rows: 1, returning: [row] } } })
   })
   const bytes = await sharp({ create: { width: 4, height: 4, channels: 3, background: 'green' } }).webp().toBuffer()
-  function save(action, token = 'owner', image = bytes) {
+  function save(action, token = 'owner', image = bytes, version = row?.updated_at ?? '', type = 'image/webp') {
     const form = new FormData()
     form.set('date', date)
+    form.set('version', version)
     form.set('rating', '7')
     form.set('action', action)
-    if (action === 'upload') form.set('photo', new Blob([image], { type: 'image/webp' }), 'day.webp')
+    if (action === 'upload') form.set('photo', new Blob([image], { type }), 'day')
     return POST(new Request('http://localhost/api/entries', {
       method: 'POST', headers: { authorization: 'Bearer ' + token }, body: form,
     }))
@@ -56,18 +58,29 @@ test('only the owner can upload, and photo bytes go only to S3', async t => {
   assert.equal((await save('upload', 'other')).status, 403)
   assert.equal((await save('upload', 'owner', 'invalid')).status, 400)
   assert.equal(objects.size, 0)
-  assert.equal((await save('upload')).status, 200)
+  const inserted = await save('upload')
+  assert.equal(inserted.status, 200)
+  const firstVersion = (await inserted.json()).day.updated_at
+  assert.equal(firstVersion, row.updated_at)
   assert.equal(row.photo_id, null)
   assert.equal(objects.size, 1)
   assert.deepEqual(Buffer.from(await (await photo()).arrayBuffer()), bytes)
   const first = row.s3_photo_id
-  assert.equal((await save('keep')).status, 200)
+  const updated = await save('keep')
+  assert.equal(updated.status, 200)
+  assert.equal((await updated.json()).day.updated_at, row.updated_at)
+  for (const action of ['keep', 'upload', 'delete', 'remove']) {
+    assert.equal((await save(action, 'owner', bytes, firstVersion)).status, 409)
+  }
+  assert.equal(objects.size, 1)
   assert.equal(row.s3_photo_id, first)
   conflict = true
   assert.equal((await save('upload')).status, 409)
   assert.equal(objects.size, 1)
   conflict = false
-  assert.equal((await save('upload')).status, 200)
+  const jpeg = await sharp(bytes).jpeg().toBuffer()
+  assert.equal((await save('upload', 'owner', jpeg, row.updated_at, 'image/jpeg')).status, 200)
+  assert.equal((await sharp(Buffer.from(await (await photo()).arrayBuffer())).metadata()).format, 'webp')
   assert.notEqual(row.s3_photo_id, first)
   assert.equal(objects.size, 1)
   assert.equal((await save('remove')).status, 200)

@@ -597,6 +597,8 @@ export default function Home() {
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
       warn(message === 'upload' ? 'Photo upload failed. Check S3 access.' :
+        message === 'conflict' ? 'This day changed elsewhere. Copy your note and reload before editing.' :
+        message === 'image' ? 'Couldn’t process this photo. Try another image.' :
         message === 'session' ? 'Please sign in again.' :
         'Could not save this change. Check your connection and try again.')
     } finally {
