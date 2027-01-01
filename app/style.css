@@ -535,22 +535,6 @@ dialog.memory {
 .editor {
   animation: unveil 0.28s ease-out backwards;
 }
-.memory .date,
-.memory .date span {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.memory .date span {
-  gap: 6px;
-  color: #676760;
-  font: 13px monospace;
-}
-.memory .date i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
 .memory figure {
   margin: 22px 0 0;
   display: grid;
@@ -697,9 +681,6 @@ dialog[open].closing {
     top: 14px;
     right: 0;
   }
-  .memory .date {
-    gap: 10px;
-  }
   textarea {
     font-size: 16px;
   }
@@ -774,9 +755,6 @@ main.expanded {
 main.expanded:has(> dialog[open] :is(figure:not([hidden]), .upload img)) {
   padding-top: clamp(30px, 10svh, 118px);
 }
-.expanded footer {
-  display: none;
-}
 .dot[aria-current='date']::after {
   opacity: 1;
   transform: scale(1);
@@ -810,11 +788,24 @@ dialog.inline[open].closing {
 .inline .close {
   top: 6px;
 }
-.inline .date {
-  padding-right: 34px;
+/* Keep the calendar caption in place and align the close target with it. */
+dialog.inline.memory[open] {
+  margin-top: 0;
+  text-align: center;
 }
-.inline .date span {
-  flex-shrink: 0;
+.inline.memory article {
+  padding-top: 0;
+  display: flow-root;
+}
+.inline.memory .close {
+  top: -31px;
+  left: calc(50% + 84px);
+  right: auto;
+  color: #73736e;
+}
+.inline.memory .close svg {
+  width: 14px;
+  height: 14px;
 }
 .inline .description {
   margin: 12px 0 0;
@@ -860,9 +851,6 @@ dialog.inline[open].closing {
   }
   .inline article {
     padding-inline: 6px;
-  }
-  .inline .date h2 {
-    font-size: 21px;
   }
   .inline .close {
     right: -6px;

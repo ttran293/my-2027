@@ -414,7 +414,7 @@ export default function Home() {
     preview(key)
   }
 
-  const displayed = playing || hover
+  const displayed = panel === 'memory' ? selected : playing || hover
   const caption = !initialLoadDone
     ? ''
     : displayed
@@ -697,7 +697,7 @@ export default function Home() {
         {cells}
       </section>
       <footer
-        aria-hidden={inline}
+        hidden={panel === 'edit'}
         onAnimationEnd={(e) => {
           if (e.target === e.currentTarget && grid.current)
             grid.current.parentElement!.dataset.started = 'done'
@@ -760,13 +760,6 @@ export default function Home() {
                 direction > 0 ? 'next' : direction < 0 ? 'previous' : 'initial'
               }
             >
-              <div className="date">
-                <h2>{pretty(draft.entry_date)}</h2>
-                <span>
-                  <i style={{ backgroundColor: colors[draft.rating] }} />
-                  {draft.rating}/10
-                </span>
-              </div>
               <MemoryContent date={draft.entry_date} sound={sound} />
             </div>
           )}
