@@ -414,11 +414,12 @@ export default function Home() {
     preview(key)
   }
 
-  const displayed = panel === 'memory' ? selected : playing || hover
+  const displayed = selected || playing || hover
+  const displayedRating = selected ? draft?.rating : displayed && days[displayed]?.rating
   const caption = !initialLoadDone
     ? ''
     : displayed
-      ? pretty(displayed) + (days[displayed] ? ' — ' + days[displayed].rating + '/10' : '')
+      ? pretty(displayed) + (displayedRating ? ' — ' + displayedRating + '/10' : '')
       : String(total).padStart(3, '0') + ' / 365'
   function cell(key: string, i: number) {
     const rating = days[key]?.rating
@@ -697,7 +698,6 @@ export default function Home() {
         {cells}
       </section>
       <footer
-        hidden={panel === 'edit'}
         onAnimationEnd={(e) => {
           if (e.target === e.currentTarget && grid.current)
             grid.current.parentElement!.dataset.started = 'done'
@@ -765,8 +765,6 @@ export default function Home() {
           )}
           {panel === 'edit' && draft && (
             <div key={draft.entry_date} className="editor">
-              <h2>{pretty(draft.entry_date)}</h2>
-
               <div
                 className="rate"
                 onPointerDown={() => { lastRating.current = 0 }}

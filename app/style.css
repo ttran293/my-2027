@@ -763,7 +763,7 @@ main.expanded:has(> dialog[open] :is(figure:not([hidden]), .upload img)) {
 dialog.inline[open] {
   position: relative;
   inset: auto;
-  margin: max(4px, calc(var(--spacing) - 20px)) auto 0;
+  margin: 0 auto;
   max-height: none;
   overflow: visible;
   max-width: 100%;
@@ -782,28 +782,21 @@ dialog.inline[open].closing {
     transform: none;
   }
 }
-.inline article {
-  padding-top: 16px;
-}
-.inline .close {
-  top: 6px;
-}
 /* Keep the calendar caption in place and align the close target with it. */
 dialog.inline.memory[open] {
-  margin-top: 0;
   text-align: center;
 }
-.inline.memory article {
+.inline article {
   padding-top: 0;
   display: flow-root;
 }
-.inline.memory .close {
+.inline .close {
   top: -31px;
   left: calc(50% + 84px);
   right: auto;
   color: #73736e;
 }
-.inline.memory .close svg {
+.inline .close svg {
   width: 14px;
   height: 14px;
 }
@@ -851,9 +844,6 @@ dialog.inline.memory[open] {
   }
   .inline article {
     padding-inline: 6px;
-  }
-  .inline .close {
-    right: -6px;
   }
 }
 @media (orientation: landscape) and (max-height: 520px) {
