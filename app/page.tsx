@@ -406,38 +406,6 @@ export default function Home() {
     )
   }
   useLayoutEffect(() => {
-    if (panel !== 'memory' || !selected) return
-    const el = grid.current!
-    const dot = el.children[dates.indexOf(selected)] as HTMLElement
-    const dialog = modal.current!
-    const position = () => {
-      const rect = dot.getBoundingClientRect()
-      const bounds = el.getBoundingClientRect()
-      const x = rect.left + rect.width / 2
-      const y = rect.top + rect.height / 2
-      const half = Math.min(180, innerWidth * 0.16)
-      const center = Math.max(half + 16, Math.min(innerWidth - half - 16, x))
-      const above = bounds.top > 280 && Math.abs(center - innerWidth / 2) > half + 82 &&
-        bounds.top + 24 >= innerHeight - bounds.bottom
-      const edge = above ? bounds.top - 12 : bounds.bottom + 12
-      const space = above ? edge : innerHeight - edge
-      dialog.dataset.side = above ? 'above' : 'below'
-      dialog.style.setProperty('--anchor', center + 'px')
-      dialog.style.setProperty('--edge', edge + 'px')
-      dialog.style.setProperty('--room', Math.max(140, space - 12) + 'px')
-      dialog.style.setProperty('--offset', x - center + 'px')
-      dialog.style.setProperty('--origin-y', y - edge + 'px')
-    }
-    position()
-    const observer = new ResizeObserver(position)
-    observer.observe(el)
-    window.addEventListener('resize', position)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('resize', position)
-    }
-  }, [panel, selected])
-  useLayoutEffect(() => {
     const dialog = modal.current!
     if (panel) {
       dialog.scrollTop = 0
@@ -858,7 +826,7 @@ export default function Home() {
             grid.current.parentElement!.dataset.started = 'done'
         }}
       >
-        <span>{!panel && error ? error : caption}</span>
+        <span>{panel === 'memory' ? String(total).padStart(3, '0') + ' / 365' : !panel && error ? error : caption}</span>
       </footer>
       <dialog
         ref={modal}
