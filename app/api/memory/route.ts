@@ -1,4 +1,4 @@
-import { getPhoto } from '../photos.js'
+import { getPhoto, readPhoto } from '../photos.js'
 
 const base = (service: string) =>
   'https://' +
@@ -67,6 +67,20 @@ export async function GET(request: Request) {
     if (errors?.length) throw Error('Unavailable')
     const entry = data?.entries?.[0]
     if (!entry) return fail(404)
+    if (params.has('view') && entry.s3_photo_id) {
+      const comment = entry.comment || ''
+      const photo = await readPhoto(date, entry.s3_photo_id).catch(() => null)
+      if (!photo?.body) return Response.json({ comment, hasPhoto: false, failed: true }, { headers })
+      // Length-prefixed UTF-8 metadata lets the browser paint before the WebP finishes.
+      const prefix = new TextEncoder().encode(JSON.stringify({ comment, preview: photo.preview }))
+      const stream = photo.body.pipeThrough(new TransformStream({
+        start(controller) { controller.enqueue(prefix) },
+      }))
+      return new Response(stream, { headers: {
+        ...headers, 'Content-Type': 'application/octet-stream',
+        'X-Memory-Bytes': String(prefix.length),
+      } })
+    }
     if (!params.has('photo'))
       return Response.json(
         { comment: entry.comment || '', hasPhoto: !!(entry.s3_photo_id || entry.photo_id) },

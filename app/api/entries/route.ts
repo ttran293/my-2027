@@ -68,7 +68,9 @@ export async function POST(request: Request) {
       if (!bytes || bytes.length >= 3000000) return fail(400, 'image')
       day.s3_photo_id = crypto.randomUUID()
       try {
-        await putPhoto(date, day.s3_photo_id, bytes)
+        const preview = await sharp(bytes).resize(24, 24, { fit: 'inside' })
+          .webp({ quality: 35 }).toBuffer()
+        await putPhoto(date, day.s3_photo_id, bytes, preview.toString('base64'))
       } catch {
         return fail(502, 'upload')
       }

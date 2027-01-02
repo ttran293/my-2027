@@ -14,10 +14,11 @@ function object(date, id) {
   return { Bucket, Key: `my-2027/${date}/${id}.webp` }
 }
 
-export async function putPhoto(date, id, bytes) {
+export async function putPhoto(date, id, bytes, preview) {
   const ref = object(date, id)
   await client.send(new PutObjectCommand({
     ...ref, Body: bytes, ContentType: 'image/webp', IfNoneMatch: '*',
+    Metadata: { preview },
     CacheControl: 'max-age=3600',
   }), { abortSignal: AbortSignal.timeout(20000) })
 }
@@ -27,7 +28,7 @@ export async function deletePhoto(date, id) {
   await client.send(new DeleteObjectCommand(ref), { abortSignal: AbortSignal.timeout(10000) })
 }
 
-export async function getPhoto(date, id, direct = false) {
+export async function readPhoto(date, id, direct = false) {
   const ref = object(date, id)
   const base = process.env.JOURNAL_ASSET_BASE_URL?.trim()
   if (base && !direct) {
@@ -39,9 +40,13 @@ export async function getPhoto(date, id, direct = false) {
       redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(6000),
     }).catch(() => null)
     if (response?.ok && response.headers.get('content-type')?.startsWith('image/webp'))
-      return response.body
+      return { body: response.body, preview: response.headers.get('x-amz-meta-preview') }
     await response?.body?.cancel()
   }
   const result = await client.send(new GetObjectCommand(ref), { abortSignal: AbortSignal.timeout(15000) })
-  return result.Body.transformToWebStream()
+  return { body: result.Body.transformToWebStream(), preview: result.Metadata?.preview }
+}
+
+export async function getPhoto(date, id, direct = false) {
+  return (await readPhoto(date, id, direct)).body
 }

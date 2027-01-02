@@ -14,13 +14,16 @@ test('only the owner can upload, and photo bytes go only to S3', async t => {
   })
   const objects = new Map()
   const date = '2027-02-01'
-  let row, conflict = false, unexpected = false
+  let row, metadata, conflict = false, unexpected = false
   t.mock.method(S3Client.prototype, 'send', async command => {
     const { Key, Body } = command.input
     assert.match(Key, /^my-2027\/2027-02-01\/[a-f0-9-]{36}\.webp$/)
     if (command.constructor.name === 'GetObjectCommand')
-      return { Body: { transformToWebStream: () => new Response(objects.get(Key)).body } }
-    if (command.constructor.name === 'PutObjectCommand') objects.set(Key, Body)
+      return { Metadata: metadata, Body: { transformToWebStream: () => new Response(objects.get(Key)).body } }
+    if (command.constructor.name === 'PutObjectCommand') {
+      metadata = command.input.Metadata
+      objects.set(Key, Body)
+    }
     else if (command.constructor.name === 'DeleteObjectCommand') objects.delete(Key)
     else unexpected = true
   })
@@ -65,6 +68,13 @@ test('only the owner can upload, and photo bytes go only to S3', async t => {
   assert.equal(row.photo_id, null)
   assert.equal(objects.size, 1)
   assert.deepEqual(Buffer.from(await (await photo()).arrayBuffer()), bytes)
+  const view = await GET(new Request('http://localhost/api/memory?date=' + date + '&view=1'))
+  const length = Number(view.headers.get('X-Memory-Bytes'))
+  const body = Buffer.from(await view.arrayBuffer())
+  const prefix = JSON.parse(body.subarray(0, length))
+  assert.equal(prefix.preview, metadata.preview)
+  assert.equal((await sharp(Buffer.from(prefix.preview, 'base64')).metadata()).width, 24)
+  assert.deepEqual(body.subarray(length), bytes)
   const first = row.s3_photo_id
   const updated = await save('keep')
   assert.equal(updated.status, 200)
