@@ -56,6 +56,7 @@ function DayPhoto({ source, memory, sound }: {
   const expanded = current || (source !== null && failed !== source && height > 0)
   const [slow, setSlow] = useState(false)
   const element = useRef<HTMLImageElement>(null)
+  const lightbox = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
     setSlow(false)
@@ -136,7 +137,21 @@ function DayPhoto({ source, memory, sound }: {
             alt="Journal photo"
           />
         )}
+        {memory && current && (
+          <button className="enlarge" aria-label="View full photo"
+            onClick={() => lightbox.current?.showModal()} />
+        )}
       </div>
+      {memory && current && (
+        <dialog ref={lightbox} className="lightbox" aria-label="Full photo"
+          onKeyDown={e => e.stopPropagation()}
+          onTouchStart={e => e.stopPropagation()}
+          onTouchEnd={e => e.stopPropagation()}
+          onClick={e => { e.stopPropagation(); lightbox.current?.close() }}>
+          <img src={image.url} alt="Journal photo" />
+          <button aria-label="Close full photo"><X /></button>
+        </dialog>
+      )}
       {!memory && source && failed === source && (
         <div className="blank" role="status">photo unavailable</div>
       )}
@@ -391,6 +406,38 @@ export default function Home() {
     )
   }
   useLayoutEffect(() => {
+    if (panel !== 'memory' || !selected) return
+    const el = grid.current!
+    const dot = el.children[dates.indexOf(selected)] as HTMLElement
+    const dialog = modal.current!
+    const position = () => {
+      const rect = dot.getBoundingClientRect()
+      const bounds = el.getBoundingClientRect()
+      const x = rect.left + rect.width / 2
+      const y = rect.top + rect.height / 2
+      const half = Math.min(180, innerWidth * 0.16)
+      const center = Math.max(half + 16, Math.min(innerWidth - half - 16, x))
+      const above = bounds.top > 280 && Math.abs(center - innerWidth / 2) > half + 82 &&
+        bounds.top + 24 >= innerHeight - bounds.bottom
+      const edge = above ? bounds.top - 12 : bounds.bottom + 12
+      const space = above ? edge : innerHeight - edge
+      dialog.dataset.side = above ? 'above' : 'below'
+      dialog.style.setProperty('--anchor', center + 'px')
+      dialog.style.setProperty('--edge', edge + 'px')
+      dialog.style.setProperty('--room', Math.max(140, space - 12) + 'px')
+      dialog.style.setProperty('--offset', x - center + 'px')
+      dialog.style.setProperty('--origin-y', y - edge + 'px')
+    }
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(el)
+    window.addEventListener('resize', position)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', position)
+    }
+  }, [panel, selected])
+  useLayoutEffect(() => {
     const dialog = modal.current!
     if (panel) {
       dialog.scrollTop = 0
@@ -502,6 +549,9 @@ export default function Home() {
       ?.closest('button[data-date]')
     if (!dot) return
     const key = dot.getAttribute('data-date')
+    if (panel === 'memory' && key && days[key] && key !== selected && !closing) {
+      moveMemory(recorded.indexOf(key) - recorded.indexOf(selected))
+    }
     if (key && key !== hover) sound.touch(days[key]?.rating)
     preview(key)
   }
@@ -658,7 +708,7 @@ export default function Home() {
   }
   return (
     <main
-      className={inline ? 'expanded' : panel && !closing ? 'away' : ''}
+      className={panel === 'memory' ? 'browsing' : inline ? 'expanded' : panel && !closing ? 'away' : ''}
       onKeyDown={(e) => {
         if (playing && e.key === 'Escape') stopYear()
         if (inline && e.key === 'Escape' && !busy) {
@@ -784,7 +834,13 @@ export default function Home() {
           drag.current = null
           preview(null)
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          if (!panel && !email && drag.current?.moved && !busy && ready) {
+            const dot = document.elementFromPoint(e.clientX, e.clientY)
+              ?.closest<HTMLButtonElement>('button[data-date]')
+            const key = dot?.dataset.date
+            if (key && days[key]) select(key)
+          }
           if (!drag.current?.moved) drag.current = null
         }}
         onPointerLeave={(e) => {
@@ -827,6 +883,8 @@ export default function Home() {
             dy = e.changedTouches[0].clientY - start.y
           if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.6)
             moveMemory(dx < 0 ? 1 : -1)
+          else if (dy > 64 && dy > Math.abs(dx) * 1.5 && window.scrollY <= 0)
+            open('')
         }}
         onTouchCancel={() => {
           swipe.current = null
@@ -836,6 +894,7 @@ export default function Home() {
         }
         inert={closing}
         onCancel={(e) => {
+          if (e.target !== modal.current) return
           e.preventDefault()
           if (!busy) open('')
         }}
@@ -844,6 +903,12 @@ export default function Home() {
         }}
       >
         <article>
+          {panel === 'memory' && (
+            <div className="memory-heading">
+              <button aria-label="Dismiss memory" onClick={() => open('')} />
+              <span>{caption}</span>
+            </div>
+          )}
           <button
             className="close"
             aria-label="Close"

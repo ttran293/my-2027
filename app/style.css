@@ -823,6 +823,217 @@ dialog.inline.memory[open] {
   margin: 12px 0 0;
   overflow-wrap: anywhere;
 }
+
+/* A memory has its own caption, leaving the year's geometry independent of the photo. */
+.browsing footer {
+  display: none;
+}
+.browsing .grid {
+  touch-action: pinch-zoom;
+}
+.browsing .dot[aria-current]::before {
+  content: '';
+  position: absolute;
+  inset: 10%;
+  border-radius: 50%;
+  background: #49a86255;
+  animation: echo .55s ease-out forwards;
+  pointer-events: none;
+}
+.memory-heading {
+  position: relative;
+  font: 12px/20px 'Courier New', monospace;
+  letter-spacing: .055em;
+  color: #676760;
+  padding-block: 12px;
+}
+.memory-heading button {
+  display: none;
+}
+.memory.inline article {
+  padding: 0 12px 12px;
+}
+.memory.inline .close {
+  top: 0;
+}
+.memory .day-photo {
+  position: relative;
+  touch-action: pinch-zoom;
+}
+.memory .day-photo[data-expanded] {
+  margin-top: 2px;
+}
+.enlarge {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: zoom-in;
+  touch-action: pinch-zoom;
+}
+.enlarge:focus-visible {
+  outline-offset: -2px;
+}
+dialog.lightbox[open] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  display: grid;
+  place-items: center;
+  background: #151614;
+  cursor: zoom-out;
+  animation: veil .2s ease-out;
+}
+.lightbox img {
+  width: 100%;
+  height: 100dvh;
+  object-fit: contain;
+}
+.lightbox button {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  color: white;
+  filter: drop-shadow(0 1px 2px #111);
+  border-radius: 50%;
+}
+dialog.inline.memory[open] {
+  transition: opacity .22s ease, transform .32s ease, left .4s cubic-bezier(.2,.75,.25,1);
+}
+dialog.inline.memory[open].closing {
+  opacity: 0;
+  transform: translateY(8px) scale(.98);
+}
+@media (min-width: 1101px) and (min-height: 581px) {
+  dialog.inline.memory[open] {
+    position: fixed;
+    inset: var(--edge) auto auto var(--anchor);
+    width: min(360px, 32vw);
+    margin: 0;
+    translate: -50% 0;
+    max-height: var(--room);
+    overflow: auto;
+    scrollbar-width: none;
+    transform-origin: calc(50% + var(--offset)) var(--origin-y);
+  }
+  dialog.inline.memory[open][data-side='above'] {
+    top: auto;
+    bottom: calc(100vh - var(--edge));
+    transform-origin: calc(50% + var(--offset)) calc(100% + var(--origin-y));
+  }
+  .memory .day-photo img {
+    max-height: min(380px, max(84px, var(--room) - 128px));
+  }
+  .memory-heading::before {
+    content: '';
+    position: absolute;
+    left: calc(50% + var(--offset));
+    top: 0;
+    height: 8px;
+    width: 1px;
+    background: #31834b88;
+  }
+  .memory[data-side='above'] article {
+    display: flex;
+    flex-direction: column;
+    padding-block: 12px 0;
+  }
+  .memory[data-side='above'] .memory-heading {
+    order: 1;
+  }
+  .memory[data-side='above'] .memory-heading::before {
+    top: auto;
+    bottom: 0;
+  }
+  .memory[data-side='above'] .close {
+    top: auto;
+    bottom: 0;
+  }
+}
+@media (min-width: 741px) and (max-width: 1100px), (orientation: landscape) and (max-height: 580px) {
+  main.browsing {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto auto;
+    align-content: center;
+    justify-items: center;
+    column-gap: 4vw;
+    padding-block: 18px;
+  }
+  .browsing :is(h1,.sound,.grid) {
+    grid-column: 1;
+  }
+  .browsing .grid {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(19, 1fr);
+    grid-template-rows: auto;
+    width: min(100%, 55svh);
+  }
+  .browsing .dot:first-child {
+    grid-row: auto;
+  }
+  dialog.inline.memory[open] {
+    position: fixed;
+    inset: 50% auto auto 52%;
+    translate: 0 -50%;
+    margin: 0;
+    width: 43vw;
+    min-width: 0;
+    max-height: 90svh;
+    overflow: auto;
+    scrollbar-width: none;
+  }
+  .memory .day-photo img {
+    max-height: 52svh;
+  }
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  main.browsing {
+    padding-block: 16px max(12px, env(safe-area-inset-bottom));
+  }
+  .browsing .grid {
+    max-width: min(100%, 25svh);
+  }
+  dialog.inline.memory[open] {
+    margin-top: 8px;
+    width: 100%;
+    transform-origin: 50% 0;
+  }
+  .memory-heading {
+    padding-top: 22px;
+    touch-action: pinch-zoom;
+  }
+  .memory-heading button {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    inset: 0 0 auto;
+    height: 22px;
+    width: 100%;
+    touch-action: pinch-zoom;
+  }
+  .memory-heading button::before {
+    content: '';
+    width: 28px;
+    height: 3px;
+    background: #cccfc9;
+    border-radius: 3px;
+  }
+  .memory.inline .close {
+    top: 10px;
+  }
+}
+@starting-style {
+  dialog.inline.memory[open] {
+    opacity: 0;
+    transform: translateY(8px) scale(.85);
+  }
+}
 @media (max-width: 740px) and (orientation: portrait) {
   main {
     --spacing: clamp(22px, 4svh, 38px);
@@ -852,7 +1063,7 @@ dialog.inline.memory[open] {
     transition: margin-top 0.42s cubic-bezier(0.2, 0.75, 0.25, 1);
   }
   .memory .day-photo img {
-    max-height: clamp(115px, 64svh - 230px, 350px);
+    max-height: clamp(100px, 64svh - 264px, 350px);
   }
   .inline article {
     padding-bottom: 0;
