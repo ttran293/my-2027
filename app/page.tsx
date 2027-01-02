@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react'
 import { X, Volume2, VolumeX, Play, Square } from 'lucide-react'
+import { memoryFor, forgetMemory } from './memories'
 import { JournalSound } from './sound'
 import {
   nhost,
@@ -43,23 +44,23 @@ const labels = Object.fromEntries(
 const pretty = (key: string) => labels[key]
 // Keep the previous photo's footprint while the next date is loading.
 // Undefined means the entry is pending, null means it has no photo.
-function DayPhoto({ source, memory, sound }: {
+function DayPhoto({ source, memory, thumbnail, sound }: {
   source: string | Blob | null | undefined
   memory?: boolean
+  thumbnail?: string
   sound: JournalSound
 }) {
   const [image, setImage] = useState<{ source: string | Blob, url: string } | null>(null)
   const [failed, setFailed] = useState<string | Blob | null>(null)
   const [height, setHeight] = useState(0)
   const current = !!image && image.source === source
-  const loading = !!source && !current && failed !== source
-  const expanded = current || (source !== null && failed !== source && height > 0)
-  const [slow, setSlow] = useState(false)
+  const preview = !current && thumbnail && failed !== source ? thumbnail : null
+  const expanded = !!preview || current || (source !== null && failed !== source && height > 0)
+  const [outgoing, setOutgoing] = useState<string | null>(null)
   const element = useRef<HTMLImageElement>(null)
   const lightbox = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
-    setSlow(false)
     if (!source || current) return
     const controller = new AbortController()
     const { signal } = controller
@@ -82,22 +83,32 @@ function DayPhoto({ source, memory, sound }: {
         throw error
       }
       if (signal.aborted) return URL.revokeObjectURL(url)
+      if (memory) {
+        const previous = element.current
+        setOutgoing(previous && Number(getComputedStyle(previous).opacity) > .7
+          ? previous.src : null)
+      }
       setImage({ source, url })
       if (memory) sound.cue('photo')
     }
     setFailed(null)
-    const timer = setTimeout(() => setSlow(true), 700)
     load(source).catch(() => {
       if (!signal.aborted) setFailed(source)
-    }).finally(() => clearTimeout(timer))
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [source, current, memory, sound])
+    })
+    return () => controller.abort()
+  }, [source, current, memory, sound, preview])
 
   useEffect(() => {
-    if (image) return () => URL.revokeObjectURL(image.url)
+    if (!outgoing) return
+    const timer = setTimeout(() => setOutgoing(null), 520)
+    return () => clearTimeout(timer)
+  }, [outgoing])
+
+  useEffect(() => {
+    if (image) return () => {
+      // Keep the outgoing layer alive for the crossfade.
+      setTimeout(() => URL.revokeObjectURL(image.url), 550)
+    }
   }, [image])
 
   useEffect(() => {
@@ -117,23 +128,27 @@ function DayPhoto({ source, memory, sound }: {
     const observer = new ResizeObserver(measure)
     observer.observe(img)
     return () => observer.disconnect()
-  }, [image, expanded])
+  }, [image, expanded, preview])
 
   return (
     <>
       <div
         className="day-photo"
         data-expanded={expanded || undefined}
-        data-loading={(loading && !slow) || undefined}
         aria-hidden={!current}
         style={{ height }}
       >
-        {image && (
+        {current && outgoing && (
+          <img className="outgoing" data-preview={outgoing.startsWith('data:') || undefined}
+            src={outgoing} alt="" />
+        )}
+        {(preview || image) && (
           <img
-            key={image.url}
+            key={preview || image!.url}
             ref={element}
-            src={image.url}
-            data-current={current || undefined}
+            src={preview || image!.url}
+            data-preview={!!preview || undefined}
+            data-current={current || !!preview || undefined}
             alt="Journal photo"
           />
         )}
@@ -159,48 +174,48 @@ function DayPhoto({ source, memory, sound }: {
   )
 }
 
-function MemoryContent({ date, sound, direction }: {
-  date: string, sound: JournalSound, direction: number
-}) {
+function MemoryContent({ date, sound }: { date: string, sound: JournalSound }) {
   const [content, setContent] = useState<{
     date: string
     comment: string
-    hasPhoto: boolean
+    thumbnail?: string
+    photo?: Blob | null
     failed?: boolean
   } | null>(null)
-  const url = '/api/memory?date=' + date
   const [attempt, retry] = useState(0)
   useEffect(() => {
-    const controller = new AbortController()
-    const { signal } = controller
+    let active = true
     let timer: number
     async function load(canRetry: boolean) {
       try {
-        const res = await fetch(url, { signal, cache: 'no-store' })
-        if (res.status === 404) canRetry = false
-        if (!res.ok) throw Error()
-        const value = await res.json()
-        if (!signal.aborted) setContent({ ...value, date })
+        const entry = await memoryFor(date)
+        if (!active) return
+        const { comment, preview: thumbnail, failed } = entry
+        setContent({ date, comment, thumbnail, failed, photo: entry.photo ? undefined : null })
+        if (entry.photo) {
+          const photo = await entry.photo
+          if (active) setContent({ date, comment, thumbnail, photo, failed: !photo })
+        }
       } catch {
-        if (signal.aborted) return
+        if (!active) return
         if (canRetry) timer = window.setTimeout(() => void load(false), 500)
-        else setContent({ date, comment: '', hasPhoto: false, failed: true })
+        else setContent({ date, comment: '', photo: null, failed: true })
       }
     }
     void load(true)
     return () => {
       clearTimeout(timer)
-      controller.abort()
+      active = false
     }
-  }, [date, url, attempt])
+  }, [date, attempt])
   const pending = content?.date !== date
   return (
     <>
       <DayPhoto memory sound={sound}
-        source={pending ? undefined : content?.hasPhoto ? url + '&photo=1' : null} />
+        thumbnail={!pending && content?.photo !== null ? content?.thumbnail : undefined}
+        source={pending ? undefined : content?.photo} />
       {content && (
-        <div key={content.date} aria-hidden={pending}
-          className={pending ? 'leaving' : direction > 0 ? 'next' : direction < 0 ? 'previous' : 'initial'}>
+        <div key={content.date} aria-hidden={pending} className={pending ? 'leaving' : 'note'}>
           {content.comment?.trim() && <p className="description">{content.comment.trim()}</p>}
           {content.failed && !pending && (
             <button className="memoryAction" onClick={() => {
@@ -278,7 +293,6 @@ export default function Home() {
   const grid = useRef<HTMLElement>(null)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const swipe = useRef<{ x: number; y: number } | null>(null)
-  const [direction, slide] = useState(0)
   const modal = useRef<HTMLDialogElement>(null)
   const inline = panel === 'memory' || panel === 'edit'
   const selected = inline ? draft?.entry_date : undefined
@@ -366,7 +380,7 @@ export default function Home() {
             '--drift',
             seed
               ? (columns % 2 ? 0 : box.width / 2) + 'px'
-              : -Math.sign(dx) * box.width * 0.86 + 'px',
+              : -Math.sign(dx) * box.width * 0.4 + 'px',
           )
           style.setProperty(
             '--lift',
@@ -377,8 +391,8 @@ export default function Home() {
           style.setProperty(
             '--delay',
             (seed
-              ? 85 + dy * 32
-              : 410 + Math.round(distance * 690 + wave * 22)) + 'ms',
+              ? 35 + dy * 13
+              : 145 + Math.round(distance * 405 + wave * 15)) + 'ms',
           )
         })
         root.dataset.started = 'true'
@@ -433,7 +447,6 @@ export default function Home() {
       show('')
       setClosing(false)
       preview(null)
-      slide(0)
     })
     return () => {
       cancelled = true
@@ -443,7 +456,6 @@ export default function Home() {
     if (name && playing) stopYear()
     if (name === 'memory' || name === 'edit') sound.cue('open')
     if (!name && panel === 'memory') sound.cue('close')
-    slide(0)
     warn('')
     preview(null)
     if (!name && panel) {
@@ -487,6 +499,22 @@ export default function Home() {
   }
   const recorded = useMemo(() => dates.filter((key) => days[key]), [days])
   const total = recorded.length
+  const warmed = useRef(false)
+  useEffect(() => {
+    if (!ready || email || !total || document.hidden) return
+    const { connection } = navigator as Navigator & {
+      connection?: { saveData?: boolean, effectiveType?: string }
+    }
+    if (connection?.saveData || connection?.effectiveType?.includes('2g')) return
+    const target = hover && days[hover] ? hover : null
+    if (target ? target === selected : warmed.current || panel) return
+    const timer = setTimeout(() => {
+      if (document.hidden) return
+      warmed.current = true
+      void memoryFor(target || recorded[0]).catch(() => {})
+    }, target ? 140 : 1000)
+    return () => clearTimeout(timer)
+  }, [ready, email, total, hover, days, selected, panel, recorded])
   function moveMemory(step: number) {
     if (panel !== 'memory' || !draft || closing || busy) return
     const key = recorded[recorded.indexOf(draft.entry_date) + step]
@@ -497,7 +525,6 @@ export default function Home() {
       focusDay(dates.indexOf(key))
       preview(null)
     }
-    slide(step)
     sound.cue('open')
     edit(days[key])
     modal.current?.scrollTo(0, 0)
@@ -621,6 +648,7 @@ export default function Home() {
     warn('')
     try {
       const { result, cleanupFailed } = await write(days, draft, remove)
+      forgetMemory(draft.entry_date)
       setDays(result)
       sound.cue(remove ? 'close' : 'save')
       delete drafts.current[draft.entry_date]
@@ -876,7 +904,7 @@ export default function Home() {
           {panel === 'memory' && (
             <div className="memory-heading">
               <button aria-label="Dismiss memory" onClick={() => open('')} />
-              <span>{caption}</span>
+              {selected && <span key={selected}>{pretty(selected)} <small>{displayedRating}/10</small></span>}
             </div>
           )}
           <button
@@ -888,7 +916,7 @@ export default function Home() {
             <X />
           </button>
           {panel === 'memory' && draft && (
-            <MemoryContent date={draft.entry_date} sound={sound} direction={direction} />
+            <MemoryContent date={draft.entry_date} sound={sound} />
           )}
           {panel === 'edit' && draft && (
             <div className="editor">

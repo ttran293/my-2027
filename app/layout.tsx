@@ -1,4 +1,4 @@
-import '@fontsource-variable/inter'
+import '@fontsource-variable/karla'
 import localFont from 'next/font/local'
 import './style.css'
 

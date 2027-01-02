@@ -5,11 +5,10 @@ body {
   margin: 0;
   background: #fafaf8;
   color: #1a1a1a;
-  font:
-    14px 'Inter Variable',
-    sans-serif;
+  font: 14px 'Karla Variable', sans-serif;
 }
 button,
+input,
 textarea {
   color: inherit;
   font: inherit;
@@ -43,15 +42,12 @@ main {
 h1,
 h2 {
   margin: 0;
-  font:
-    normal 32px/1.1 Georgia,
-    serif;
-  letter-spacing: -1.2px;
+  font-weight: 400;
+  line-height: 1.1;
 }
 h1 {
   font-family: var(--font-title), Georgia, serif;
   font-size: 40px;
-  line-height: 1.1;
   letter-spacing: -0.025em;
 }
 h1 button {
@@ -119,12 +115,13 @@ h1 button:hover {
   border: 1px solid #31834b;
   animation: echo 0.72s ease-out forwards;
 }
+footer, .memory-heading {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
 footer {
   min-height: 18px;
-  font:
-    12px/18px 'Courier New',
-    monospace;
-  letter-spacing: 0.055em;
+  line-height: 18px;
   color: #73736e;
 }
 footer span {
@@ -470,11 +467,11 @@ label:hover,
   }
   main[data-started='true'] .dot span {
     animation:
-      unfold 0.48s cubic-bezier(0.22, 0.68, 0.22, 1) var(--delay) backwards,
-      ink 0.43s ease-out 1.13s backwards;
+      unfold 0.36s cubic-bezier(0.22, 0.68, 0.22, 1) var(--delay) backwards,
+      ink 0.32s ease-out .58s backwards;
   }
   main[data-started='true'] footer {
-    animation: veil 0.38s ease-out 1.38s backwards;
+    animation: veil 0.32s ease-out .68s backwards;
   }
   @keyframes title-in {
     from {
@@ -531,7 +528,6 @@ label:hover,
 dialog.memory {
   width: min(510px, 94vw);
 }
-.memory .initial,
 .editor {
   animation: unveil 0.28s ease-out backwards;
 }
@@ -547,11 +543,34 @@ dialog.memory {
   max-width: 100%;
   object-fit: contain;
   opacity: 0;
-  transition: opacity 0.16s ease-out;
+  transition: opacity 0.25s ease-out;
 }
 .day-photo img[data-current] {
   opacity: 1;
-  transition: opacity 0.32s ease-out 0.06s;
+  transition: opacity 0.3s ease-out;
+}
+.memory .day-photo img[data-preview] {
+  width: 100%;
+  filter: blur(12px);
+}
+.memory .day-photo img.outgoing {
+  position: absolute;
+  inset: 0;
+  animation: dissolve .3s ease-out both;
+}
+.memory .day-photo img.outgoing[data-preview] {
+  animation-duration: .5s;
+}
+.memory .day-photo img[data-current]:not([data-preview]) {
+  animation: develop .5s cubic-bezier(.2,.75,.25,1) both;
+}
+@keyframes develop {
+  from { opacity: 0; filter: blur(6px); }
+  to { opacity: 1; filter: blur(0); }
+}
+@keyframes dissolve {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 @starting-style {
   .day-photo img[data-current] {
@@ -573,9 +592,12 @@ dialog.memory {
   color: #73736e;
   font-size: 13px;
 }
+.description, .inline.edit textarea {
+  font-size: 15px;
+  line-height: 1.5;
+  color: #484843;
+}
 .description {
-  font-size: 16px;
-  line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 18px 0 0;
@@ -618,23 +640,13 @@ label {
 .memory {
   touch-action: pan-y pinch-zoom;
 }
-.memory .next,
-.memory .previous {
-  animation: slide-in 0.32s cubic-bezier(0.18, 0.76, 0.18, 1) both;
+.memory .note {
+  animation: note-in .3s ease-out .08s backwards;
 }
-.memory .next {
-  --step: 12px;
-}
-.memory .previous {
-  --step: -12px;
-}
-.memory .day-photo[data-loading] + div {
-  animation-play-state: paused;
-}
-@keyframes slide-in {
+@keyframes note-in {
   from {
     opacity: 0;
-    transform: translateX(var(--step));
+    transform: translateY(4px);
   }
 }
 
@@ -808,7 +820,7 @@ dialog.inline.memory[open] {
   height: 14px;
 }
 .inline .description {
-  margin: 12px 0 0;
+  margin: 18px 0 0;
   overflow-wrap: anywhere;
 }
 
@@ -830,10 +842,18 @@ dialog.inline.memory[open] {
 }
 .memory-heading {
   position: relative;
-  font: 12px/20px 'Courier New', monospace;
-  letter-spacing: .055em;
-  color: #676760;
-  padding-block: 12px;
+  line-height: 26px;
+  color: #65655e;
+  padding-block: 9px;
+}
+.memory-heading span {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  animation: veil .25s ease-out;
+}
+.memory-heading small {
+  font: inherit;
 }
 .memory-heading button {
   display: none;
@@ -900,7 +920,7 @@ dialog.inline.memory[open].closing {
 @media (min-width: 1101px) and (min-height: 581px) {
   main {
     --spread: min(90vw, 1440px);
-    --glide: .48s cubic-bezier(.22,.78,.22,1);
+    --glide: .45s cubic-bezier(.22,.78,.22,1);
   }
   main > :is(h1, .grid, .sound, footer) {
     translate: 0 0;
@@ -935,7 +955,7 @@ dialog.inline.memory[open].closing {
     grid-area: 1 / 1;
   }
   .memory .day-photo[data-expanded] {
-    margin: 0 0 8px;
+    margin: 0 0 14px;
   }
   .memory .day-photo img {
     max-height: min(60svh, 620px);
@@ -949,7 +969,7 @@ dialog.inline.memory[open].closing {
     justify-self: center;
   }
   .memory .description {
-    margin-top: 0;
+    margin-top: 5px;
   }
   @starting-style {
     main dialog.inline.memory[open] {
@@ -1072,6 +1092,7 @@ dialog.inline.memory[open].closing {
     padding-bottom: 0;
   }
   .inline.edit textarea {
+    font-size: 16px;
     height: clamp(64px, 11svh, 100px);
   }
   .inline.edit .upload {
