@@ -81,12 +81,17 @@ h1 button:hover {
 .dot span {
   pointer-events: none;
   display: block;
-  width: 56%;
+  width: var(--diameter, 56%);
+  width: round(nearest, var(--diameter, 56%), 1px);
   aspect-ratio: 1;
   border-radius: 50%;
-  transition: background-color 0.45s ease;
+  transition: background-color 0.32s ease-out, box-shadow 0.18s ease-out;
 }
-.dot::after,
+.dot:is([data-hover], :focus-visible, [aria-current], [data-playing]) span {
+  box-shadow:
+    0 0 0 var(--gap, 1px) #fafaf8,
+    0 0 0 calc(var(--gap, 1px) + 1px) var(--ring, #31834b);
+}
 .rate button::after {
   content: '';
   position: absolute;
@@ -99,10 +104,6 @@ h1 button:hover {
     opacity 0.2s,
     transform 0.3s cubic-bezier(0.2, 0.8, 0.25, 1);
 }
-.dot::after {
-  inset: 6%;
-}
-.dot:is(:hover, :focus-visible)::after,
 .rate button[aria-pressed='true']::after {
   opacity: 1;
   transform: scale(1);
@@ -204,10 +205,8 @@ footer span {
 .away .sound {
   visibility: hidden;
 }
-.dot[data-playing]::after {
-  opacity: 1;
-  transform: scale(1.12);
-  border-color: #31834b;
+.dot[data-playing] {
+  --gap: 2px;
 }
 .dot[data-playing]::before {
   content: '';
@@ -616,9 +615,6 @@ label {
   user-select: none;
   -webkit-user-select: none;
 }
-.dot span {
-  transition: background-color 0.32s ease-out;
-}
 .memory {
   touch-action: pan-y pinch-zoom;
 }
@@ -666,10 +662,7 @@ dialog[open].closing {
     grid-template-columns: repeat(16, 1fr);
   }
   .dot span {
-    width: 48%;
-  }
-  .dot::after {
-    inset: 9%;
+    --diameter: 48%;
   }
   h1 button {
     min-height: 44px;
@@ -727,9 +720,6 @@ dialog[open].closing {
   }
 }
 @media (hover: none) {
-  .dot:hover:not(:focus-visible, [aria-current], [data-playing])::after {
-    opacity: 0;
-  }
   .rate button:not([aria-pressed='true']):hover::after {
     opacity: 0;
   }
@@ -774,10 +764,8 @@ main.expanded {
 main.expanded:has(> dialog[open] .day-photo[data-expanded]) {
   padding-top: clamp(30px, 10svh, 118px);
 }
-.dot[aria-current='date']::after {
-  opacity: 1;
-  transform: scale(1);
-  border-color: #18552e;
+.dot[aria-current='date'] {
+  --ring: #18552e;
 }
 dialog.inline[open] {
   position: relative;
@@ -1069,7 +1057,7 @@ dialog.inline.memory[open].closing {
     touch-action: pan-y pinch-zoom;
   }
   main.expanded .dot span {
-    width: 54%;
+    --diameter: 54%;
   }
   main.expanded footer {
     margin-top: 20px;

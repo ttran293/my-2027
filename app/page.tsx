@@ -582,13 +582,15 @@ export default function Home() {
           anchor(e.currentTarget)
           select(key)
         }}
-        onPointerEnter={(e) => {
-          if (e.pointerType === 'mouse') {
-            preview(key)
-            sound.touch(rating)
-          }
+        onPointerMove={(e) => {
+          // The sliding grid can trigger pointerenter under a stationary mouse.
+          if (e.pointerType !== 'mouse' || e.buttons || e.currentTarget.dataset.hover) return
+          e.currentTarget.dataset.hover = 'true'
+          preview(key)
+          sound.touch(rating)
         }}
         onPointerLeave={(e) => {
+          delete e.currentTarget.dataset.hover
           if (e.pointerType === 'mouse' && !drag.current) preview(null)
         }}
       >
